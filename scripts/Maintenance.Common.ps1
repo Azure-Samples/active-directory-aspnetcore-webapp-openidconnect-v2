@@ -28,6 +28,24 @@ function Get-MaintenanceCatalog {
     return $catalog
 }
 
+function Get-MaintenanceEvidenceKey {
+    param(
+        [Parameter(Mandatory)][string] $Branch,
+        [Parameter(Mandatory)][string] $BaselineCommit,
+        [string] $RepositoryRoot = (Split-Path $PSScriptRoot -Parent)
+    )
+
+    if ($Branch -eq 'HEAD' -or $BaselineCommit -cnotmatch '^[a-f0-9]{40}$') { throw 'An identified branch and exact trusted baseline commit are required.' }
+    $catalog = Get-MaintenanceCatalog -RepositoryRoot $RepositoryRoot
+    $identity = @($Branch) + @(foreach ($path in @('scripts/maintenance-samples.json') + @($catalog.projects | Sort-Object)) {
+        $blob = & git -C $RepositoryRoot rev-parse --verify "${BaselineCommit}:$path"
+        if ($LASTEXITCODE -ne 0 -or $blob -cnotmatch '^[a-f0-9]{40}$') { throw "Cannot identify trusted baseline file: $path" }
+        "$path=$blob"
+    })
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes(($identity -join "`n")))).ToLowerInvariant()
+    return "idweb-original-v2-$hash"
+}
+
 function Get-MaintenanceSelection {
     param(
         [Parameter(Mandatory)][string] $Package,

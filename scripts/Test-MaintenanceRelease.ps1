@@ -27,6 +27,38 @@ Assert-Release ($result.version -ceq $targetVersion) 'Stable versions must sort 
 Assert-Release ($result.updateAvailable -and $result.projects.Count -eq $references.Count) 'Outdated retained projects were not selected.'
 Assert-Release ($result.releaseUrl -ceq "https://github.com/AzureAD/microsoft-identity-web/releases/tag/$targetVersion") 'Unexpected release URL.'
 Assert-Release (@($result.projects | Where-Object { $_ -match 'B2C|Sovereign|UiTests' }).Count -eq 0) 'Excluded/support projects selected.'
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('idweb-future-release-' + [guid]::NewGuid())
+try {
+    $catalog = Get-MaintenanceCatalog
+    $root = Split-Path $PSScriptRoot -Parent
+    New-Item -ItemType Directory -Path (Join-Path $fixture 'scripts') -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'maintenance-samples.json') -Destination (Join-Path $fixture 'scripts/maintenance-samples.json')
+    foreach ($path in @($catalog.projects) + @($catalog.supportProjects)) {
+        $destination = Join-Path $fixture $path
+        New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force | Out-Null
+        Copy-Item -LiteralPath (Join-Path $root $path) -Destination $destination
+        if ($path -in $catalog.projects) {
+            [xml] $project = Get-Content -LiteralPath $destination -Raw
+            foreach ($reference in $project.SelectNodes('//PackageReference[@Include="Microsoft.Identity.Web.UI"]')) { $reference.SetAttribute('Version', $targetVersion) }
+            $project.Save($destination)
+        }
+    }
+    & git init --quiet $fixture
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize successive-release fixture.' }
+    & git -C $fixture add .
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot stage successive-release fixture.' }
+    $result = & (Join-Path $PSScriptRoot 'Find-MaintenanceRelease.ps1') -RepositoryRoot $fixture
+    Assert-Release (!$result.updateAvailable -and $result.projects.Count -eq 0) 'An already-upgraded baseline must not produce another update for the same latest version.'
+    $futureVersion = "$($nextMajor + 1).0.0"
+    $state.versions = @($targetVersion, $futureVersion, "$($nextMajor + 2).0.0-preview.1")
+    $result = & (Join-Path $PSScriptRoot 'Find-MaintenanceRelease.ps1') -RepositoryRoot $fixture
+    Assert-Release ($result.updateAvailable -and $result.version -ceq $futureVersion -and $result.projects.Count -eq $references.Count) 'A later invocation must discover the new latest release from the upgraded baseline.'
+    $futureSelection = @(Get-MaintenanceSelection -Package Microsoft.Identity.Web.UI -TargetVersion $futureVersion -RepositoryRoot $fixture)
+    Assert-Release (@($futureSelection | Where-Object { $_.originalVersion -cne $targetVersion -or $_.status -ne 'update' }).Count -eq 0) 'Future discovery reused the historical baseline.'
+    'PASS: already-upgraded samples are a no-op until a later stable release becomes available.'
+} finally {
+    if (Test-Path -LiteralPath $fixture) { Remove-Item -LiteralPath $fixture -Recurse -Force }
+}
 $state.versions = @('0.0.1')
 $result = & (Join-Path $PSScriptRoot 'Find-MaintenanceRelease.ps1')
 Assert-Release (!$result.updateAvailable -and $result.projects.Count -eq 0) 'Discovery must never downgrade projects.'

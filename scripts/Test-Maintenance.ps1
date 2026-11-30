@@ -61,6 +61,27 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize offline catalog fixture.' }
     & git -C $scratch add .
     if ($LASTEXITCODE -ne 0) { throw 'Cannot stage offline catalog fixture.' }
+    & git -C $scratch -c user.name=HarnessTest -c user.email=harness@example.invalid -c commit.gpgsign=false commit --quiet -m 'Synthetic original project baseline'
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot commit original project fixture.' }
+    $baselineCommit = (& git -C $scratch rev-parse HEAD).Trim()
+    $originalKey = Get-MaintenanceEvidenceKey -Branch 'copilot/manual-update' -BaselineCommit $baselineCommit -RepositoryRoot $scratch
+    $projectPath = Join-Path $scratch $catalog.projects[0]
+    [xml] $futureProject = Get-Content -LiteralPath $projectPath -Raw
+    foreach ($reference in $futureProject.SelectNodes('//PackageReference')) {
+        if ($reference.Include -in $catalog.packages) { $reference.SetAttribute('Version', "$(([version]$reference.Version).Major + 1).0.0") }
+    }
+    $futureProject.Save($projectPath)
+    Assert-True ((Get-MaintenanceEvidenceKey -Branch 'copilot/manual-update' -BaselineCommit $baselineCommit -RepositoryRoot $scratch) -ceq $originalKey) 'Candidate edits must not reset original evidence during repairs.'
+    & git -C $scratch add -- $catalog.projects[0]
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot stage upgraded baseline fixture.' }
+    & git -C $scratch -c user.name=HarnessTest -c user.email=harness@example.invalid -c commit.gpgsign=false commit --quiet -m 'Synthetic subsequent upgrade baseline'
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot commit upgraded baseline fixture.' }
+    $futureCommit = (& git -C $scratch rev-parse HEAD).Trim()
+    $futureKey = Get-MaintenanceEvidenceKey -Branch 'copilot/manual-update' -BaselineCommit $futureCommit -RepositoryRoot $scratch
+    Assert-True ($futureKey -cne $originalKey) 'A future baseline on a reused branch must not restore previous upgrade evidence.'
+    Assert-True ((Get-MaintenanceEvidenceKey -Branch 'copilot/another-update' -BaselineCommit $futureCommit -RepositoryRoot $scratch) -cne $futureKey) 'Independent update branches must not share original evidence.'
+    Copy-Item -LiteralPath (Join-Path $root $catalog.projects[0]) -Destination $projectPath
+    Write-Host 'PASS: successive upgrade baselines get fresh evidence; candidate repairs preserve their original cache key.'
     Get-MaintenanceCatalog -RepositoryRoot $scratch | Out-Null
     foreach ($path in $catalog.excludedProjects) {
         if (Test-Path -LiteralPath (Join-Path $scratch $path)) {

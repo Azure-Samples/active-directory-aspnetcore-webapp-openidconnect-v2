@@ -28,8 +28,10 @@ baselines and source/test comparisons under ignored .maintenance-evidence.
 
 Setup performs a disposable upgraded-build smoke test and restores original sample
 bytes. This does not replace validation of the implementer's actual candidate.
-The branch-specific immutable evidence cache preserves the original baseline
-across repair sessions. A missing cache after package edits blocks setup rather
+The immutable evidence cache is keyed by update branch and the trusted master
+catalog/project blobs. A later upgrade after master changes gets fresh evidence,
+even if a branch name is reused; candidate edits alone do not change the key.
+Unrelated master commits do not invalidate the project baseline. A missing cache after package edits blocks setup rather
 than regenerating evidence at the upgraded version. Immutability checks are not a
 security sandbox against an agent with workspace write access; review the diff.
 
@@ -53,6 +55,14 @@ After merge, a maintainer starts a sample-implementer cloud task in this reposit
 against master. AGENTS.md defines its planner, original-evidence, candidate-build,
 metadata and same-PR repair contract. Keep its description concise and retain
 the opt-in marker `<!-- maintenance-autonomy:v1 -->`.
+
+For every independent manual update, start a fresh branch from current master.
+Setup discovers the latest stable versions again and captures the versions now
+in those projects, not the baseline or target from an earlier upgrade. If all
+references are current, do not create an empty PR. A later stable release can be
+selected on the next invocation without changing the harness. Only repairs of
+the same update reuse its branch and immutable evidence; a release published
+during those repairs belongs to a subsequent update. No scheduler is required.
 
 An administrator must separately enable native Copilot automatic review for draft
 PRs and new pushes targeting master. No policy is installed or changed by this
