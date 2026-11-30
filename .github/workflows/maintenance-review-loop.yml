@@ -1,0 +1,41 @@
+name: Autonomous maintenance review loop
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Opted-in maintenance PR number targeting master in this repository
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance-review-loop-${{ inputs.pull_request }}
+  cancel-in-progress: false
+
+jobs:
+  review-and-repair:
+    if: github.repository == 'Azure-Samples/active-directory-aspnetcore-webapp-openidconnect-v2' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Require supported agent authentication
+        env:
+          GH_TOKEN: ${{ secrets.MAINTENANCE_AGENT_USER_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo 'BLOCKED: configure an approved GitHub App user-to-server credential; GITHUB_TOKEN and installation tokens cannot start agent tasks.'
+            exit 1
+          fi
+          gh event listen --help > /dev/null
+      - name: Observe and repair the same PR without manual continuation
+        env:
+          GH_TOKEN: ${{ secrets.MAINTENANCE_AGENT_USER_TOKEN }}
+          PR_NUMBER: ${{ inputs.pull_request }}
+        run: node .github/scripts/maintenance-review-loop.cjs "$PR_NUMBER" --watch

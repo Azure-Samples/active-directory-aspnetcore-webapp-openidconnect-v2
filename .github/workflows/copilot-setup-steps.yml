@@ -1,0 +1,119 @@
+name: Copilot setup steps
+
+on:
+  push:
+    branches: [master]
+    paths: [.github/workflows/copilot-setup-steps.yml]
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/copilot-setup-steps.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  copilot-setup-steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@55ec9447dda3d1cf6bd587150f3262f30ee10815 # v3.4.2
+        with:
+          dotnet-version: |
+            8.x
+            9.x
+      - name: Offline harness regression checks
+        shell: pwsh
+        run: ./scripts/Test-Maintenance.ps1
+      - name: Identify immutable original evidence bundle
+        id: evidence-key
+        shell: pwsh
+        env:
+          CONTEXT_BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          $branch = git branch --show-current
+          if (!$branch) { $branch = $env:CONTEXT_BRANCH }
+          if (!$branch -or $branch -eq 'HEAD') { throw 'Cannot identify the maintenance branch.' }
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($branch))).ToLowerInvariant()
+          "key=idweb-original-v1-$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - name: Preserve original evidence across repair sessions
+        id: original-evidence
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .maintenance-evidence
+          key: ${{ steps.evidence-key.outputs.key }}
+      - name: Prepare original latest stable IdWeb family evidence
+        id: source-evidence
+        shell: pwsh
+        env:
+          ORIGINAL_EVIDENCE_RESTORED: ${{ steps.original-evidence.outputs.cache-hit }}
+        run: |
+          if ('${{ github.repository }}' -cne 'Azure-Samples/active-directory-aspnetcore-webapp-openidconnect-v2') { throw 'Wrong sample destination.' }
+          $manifest = Join-Path $PWD '.maintenance-evidence/coordinated-manifest.json'
+          if ($env:ORIGINAL_EVIDENCE_RESTORED -ne 'true') {
+            . ./scripts/Maintenance.Common.ps1
+            git fetch --quiet --depth=1 origin refs/heads/master
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot verify pristine baseline before evidence preparation.' }
+            $catalog = Get-MaintenanceCatalog
+            foreach ($path in $catalog.projects) {
+              $start = [Diagnostics.ProcessStartInfo]::new('git')
+              $start.WorkingDirectory = $PWD.Path
+              $start.RedirectStandardOutput = $true
+              $start.UseShellExecute = $false
+              $start.ArgumentList.Add('show')
+              $start.ArgumentList.Add("FETCH_HEAD:$path")
+              $reader = [Diagnostics.Process]::Start($start)
+              $bytes = [IO.MemoryStream]::new()
+              try {
+                $reader.StandardOutput.BaseStream.CopyTo($bytes)
+                $reader.WaitForExit()
+                if ($reader.ExitCode -ne 0) { throw 'Cannot read original project baseline.' }
+                $bytes.Position = 0
+                $baseline = [xml]::new()
+                $baseline.Load($bytes)
+              } finally { $bytes.Dispose(); $reader.Dispose() }
+              [xml] $candidate = Get-Content -LiteralPath $path -Raw
+              foreach ($reference in $baseline.SelectNodes('//PackageReference')) {
+                if ($reference.Include -in $catalog.packages) {
+                  $current = $candidate.SelectSingleNode("//PackageReference[@Include='$($reference.Include)']")
+                  if (!$current -or $current.Version -cne $reference.Version) { throw 'SETUP_BLOCKED: original evidence cache missing after package edits; never regenerate an upgraded baseline.' }
+                }
+              }
+            }
+            ./scripts/Get-IdWebSourceEvidence.ps1 -CoordinatedLatest
+            ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $manifest -SetupCheck
+          }
+          if (!(Test-Path -LiteralPath $manifest)) { throw 'SETUP_BLOCKED: original evidence bundle is incomplete.' }
+          git check-ignore --quiet .maintenance-evidence/coordinated-manifest.json
+          if ($LASTEXITCODE -ne 0) { throw 'Source evidence must remain ignored.' }
+          "MAINTENANCE_COORDINATED_MANIFEST=$manifest" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $evidence = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+          $evidence.packages | Select-Object package, targetVersion, applicability | Format-Table -AutoSize
+      - name: Disposable coordinated package build smoke
+        shell: pwsh
+        run: |
+          . ./scripts/Maintenance.Common.ps1
+          $catalog = Get-MaintenanceCatalog
+          $evidence = Get-Content -LiteralPath $env:MAINTENANCE_COORDINATED_MANIFEST -Raw | ConvertFrom-Json
+          $versions = @{}
+          foreach ($entry in @($evidence.packages | Where-Object selected)) { $versions[$entry.package] = $entry.targetVersion }
+          $original = @{}
+          try {
+            foreach ($path in $catalog.projects) {
+              $original[$path] = [IO.File]::ReadAllBytes((Join-Path $PWD $path))
+              [xml] $project = Get-Content -LiteralPath $path -Raw
+              foreach ($reference in $project.SelectNodes('//PackageReference')) {
+                if ($versions.ContainsKey($reference.Include) -and [version]$reference.Version -lt [version]$versions[$reference.Include]) { $reference.SetAttribute('Version', $versions[$reference.Include]) }
+              }
+              $project.Save((Join-Path $PWD $path))
+            }
+            ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $env:MAINTENANCE_COORDINATED_MANIFEST -Build
+          } finally {
+            foreach ($path in $original.Keys) { [IO.File]::WriteAllBytes((Join-Path $PWD $path), $original[$path]) }
+          }
+          if ('${{ steps.original-evidence.outputs.cache-hit }}' -ne 'true') {
+            ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $env:MAINTENANCE_COORDINATED_MANIFEST -SetupCheck
+          }
+          if (@(git status --porcelain).Count) { throw 'Trusted setup left tracked/untracked sample changes.' }
