@@ -92,6 +92,16 @@ Durable head/cycle markers and fresh-head checks prevent resetting the repair
 budget or dispatching stale requests. Agent replies require source/check evidence
 and exact-head disposition markers; replies do not resolve threads automatically.
 
+Cancelling an agent task bound to the PR stops CI retries, repair requests and
+description cleanup, even if the task pushed a new head before cancellation.
+New tasks or controller restarts alone do not authorize resuming. To resume, the
+verified maintainer user running the controller must explicitly post a PR comment
+containing only `<!-- maintenance-resume:v1 task=TASK_ID -->`, using the newest
+cancelled PR task's exact ID, after that task's cancellation. Then restart the
+controller. Missing task ordering or cancellation timestamps fail closed. An
+untrusted comment, an older authorization or another PR's task cannot resume work;
+a subsequent cancellation requires fresh authorization. Repair budgets are unchanged.
+
 The optional maintenance-review-loop.yml workflow is manual-only and checks out
 master. Before dispatching it, configure an approved GitHub App user-to-server
 credential as MAINTENANCE_AGENT_USER_TOKEN for a maintainer with repository write

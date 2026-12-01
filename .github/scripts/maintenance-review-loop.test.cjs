@@ -229,6 +229,109 @@ function failedRun(data, attempt = 1) {
   return data;
 }
 
+test('latest cancelled PR task blocks repairs and CI retries even after pushing a new head', () => {
+  for (const retry of [false, true]) {
+    for (const candidate of [head, 'b'.repeat(40)]) {
+      const data = retry ? failedRun(fixture()) : fixture();
+      data.pr.head.sha = candidate;
+      data.reviews[0].commit_id = candidate;
+      if (retry) data.runs[0].head_sha = candidate;
+      data.pr.body += '\n<!-- START COPILOT CODING AGENT SUFFIX -->\nPrompt';
+      data.tasks = [
+        { id: 'cancelled', state: 'cancelled', created_at: '2026-12-01T02:00:00Z',
+          artifacts: [{ type: 'pull', data: { id: data.pr.id } }] },
+        { id: 'older', state: 'completed', created_at: '2026-12-01T01:00:00Z',
+          artifacts: [{ type: 'pull', data: { id: data.pr.id } }] }
+      ];
+      const { api, writes } = fakeApi(data);
+      const result = reconcile(api, 3, true);
+      assert.equal(result.state, 'BLOCKED');
+      assert.match(result.reason, /cancelled.*maintainer.*explicitly/);
+      assert.equal(writes.length, 0);
+    }
+  }
+});
+
+test('newer tasks cannot clear cancellation without explicit maintainer authorization', () => {
+  const data = fixture();
+  data.tasks = [{ id: 'cancelled', state: 'cancelled', created_at: '2026-12-01T02:00:00Z',
+    completed_at: '2026-12-01T02:00:00Z',
+    artifacts: [{ type: 'pull', data: { id: data.pr.id } }] }];
+  data.tasks.push({ id: 'unrelated', state: 'cancelled', created_at: '2026-12-01T03:00:00Z',
+    artifacts: [{ type: 'pull', data: { id: 999 } }] });
+  assert.equal(decide(data).state, 'BLOCKED');
+  data.tasks.push({ id: 'resumed', state: 'in_progress', created_at: '2026-12-01T03:00:00Z',
+    artifacts: [{ type: 'pull', data: { id: data.pr.id } }] });
+  assert.equal(decide(data).state, 'BLOCKED');
+  data.comments.push({ user: { login: data.actor }, created_at: '2026-12-01T04:00:00Z',
+    body: '<!-- maintenance-resume:v1 task=cancelled -->' });
+  assert.equal(decide(data).state, 'WAIT');
+  data.tasks[2].state = 'completed';
+  assert.equal(decide(data).state, 'REPAIR');
+  data.tasks.reverse();
+  assert.equal(decide(data).state, 'REPAIR');
+});
+
+test('resume authorization must come from the verified maintainer and follow the latest cancellation', () => {
+  const data = failedRun(fixture());
+  data.tasks = [{ id: 'cancelled', state: 'cancelled', created_at: '2026-12-01T01:00:00Z',
+    completed_at: '2026-12-01T02:00:00Z', artifacts: [{ type: 'pull', data: { id: data.pr.id } }] }];
+  const authorization = { user: { login: 'outsider' }, created_at: '2026-12-01T03:00:00Z',
+    body: '<!-- maintenance-resume:v1 task=cancelled -->' };
+  data.comments.push(authorization);
+  assert.equal(decide(data).state, 'BLOCKED');
+  authorization.user.login = implementer;
+  assert.equal(decide(data).state, 'BLOCKED');
+  authorization.user.login = data.actor;
+  authorization.created_at = '2026-12-01T01:30:00Z';
+  assert.equal(decide(data).state, 'BLOCKED');
+  authorization.created_at = '2026-12-01T03:00:00Z';
+  authorization.body = '<!-- maintenance-resume:v1 task=another-task -->';
+  assert.equal(decide(data).state, 'BLOCKED');
+  authorization.body = '<!-- maintenance-resume:v1 task=cancelled -->';
+  assert.equal(decide(data).state, 'RETRY_CI');
+  delete data.tasks[0].completed_at;
+  assert.equal(decide(data).state, 'BLOCKED');
+  data.tasks[0].updated_at = '2026-12-01T02:00:00Z';
+  assert.equal(decide(data).state, 'RETRY_CI');
+  data.tasks[0].updated_at = 'invalid';
+  assert.equal(decide(data).state, 'BLOCKED');
+  data.tasks.push({ id: 'cancelled-again', state: 'cancelled', created_at: '2026-12-01T04:00:00Z',
+    artifacts: [{ type: 'pull', data: { id: data.pr.id } }] });
+  assert.equal(decide(data).state, 'BLOCKED');
+});
+
+test('ambiguous task ordering after cancellation fails closed', () => {
+  const data = fixture();
+  data.tasks = [{ state: 'cancelled', created_at: '2026-12-01T02:00:00Z',
+    artifacts: [{ type: 'pull', data: { id: data.pr.id } }] }];
+  for (const created_at of [undefined, 'invalid', '2026-12-01T02:00:00Z']) {
+    data.tasks[1] = { state: 'completed', created_at,
+      artifacts: [{ type: 'pull', data: { id: data.pr.id } }] };
+    assert.equal(decide(data).state, 'BLOCKED');
+  }
+});
+
+test('cancellation during the final snapshot prevents retries, repairs and description cleanup', () => {
+  for (const retry of [false, true]) {
+    for (const suffix of [false, true]) {
+      const data = retry ? failedRun(fixture()) : fixture();
+      if (suffix) data.pr.body += '\n<!-- START COPILOT CODING AGENT SUFFIX -->\nPrompt';
+      const { api, writes } = fakeApi(data);
+      let taskReads = 0;
+      const changingApi = (...args) => {
+        if (args[0].startsWith('agents/') && ++taskReads === 2) {
+          data.tasks.push({ state: 'cancelled', created_at: '2026-12-01T02:00:00Z',
+            artifacts: [{ type: 'pull', data: { id: data.pr.id } }] });
+        }
+        return api(...args);
+      };
+      assert.equal(reconcile(changingApi, 3, true).state, 'WAIT');
+      assert.equal(writes.length, 0);
+    }
+  }
+});
+
 test('CI retry count persists in GitHub and hands exhausted failures to agent repair', () => {
   for (const conclusion of ['failure', 'timed_out', 'startup_failure']) {
     const data = failedRun(fixture());

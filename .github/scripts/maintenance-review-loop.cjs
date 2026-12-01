@@ -28,8 +28,25 @@ function decide({ pr, checks, reviews, threads, comments, tasks, actor, permissi
   if (!/^[a-f0-9]{40}$/.test(head)) throw new Error('BLOCKED: invalid head.');
   const attempts = comments.filter(comment => comment.user.login === actor)
     .map(comment => comment.body.match(marker)).filter(Boolean);
-  const active = tasks.find(task => task.artifacts?.some(artifact =>
-    artifact.type === 'pull' && artifact.data.id === pr.id) &&
+  const relevantTasks = tasks.filter(task => task.artifacts?.some(artifact =>
+    artifact.type === 'pull' && artifact.data.id === pr.id));
+  const cancelledTasks = relevantTasks.filter(task => task.state === 'cancelled');
+  if (cancelledTasks.length) {
+    if (relevantTasks.some(task => !Number.isFinite(Date.parse(task.created_at)))) {
+      return { state: 'BLOCKED', requiresHumanResume: true,
+        reason: 'Cannot verify task order after cancellation; human authorization is required' };
+    }
+    const latestCancelled = Math.max(...cancelledTasks.map(task => Date.parse(task.created_at)));
+    const authorized = cancelledTasks.filter(task => Date.parse(task.created_at) === latestCancelled).every(task =>
+      typeof task.id === 'string' && task.id && comments.some(comment => comment.user.login === actor &&
+        comment.body.trim() === `<!-- maintenance-resume:v1 task=${task.id} -->` &&
+        Date.parse(comment.created_at) > Date.parse(task.completed_at || task.updated_at)));
+    if (!authorized) {
+      return { state: 'BLOCKED', requiresHumanResume: true,
+        reason: 'Agent task was cancelled; a maintainer must explicitly authorize resuming with a maintenance-resume:v1 task marker' };
+    }
+  }
+  const active = relevantTasks.find(task =>
     !['completed', 'failed', 'timed_out', 'cancelled'].includes(task.state));
   if (active) return { state: 'WAIT', reason: 'Agent session still active', task: active.id };
   if (pr.changed_files === 0) return { state: 'BLOCKED', reason: 'Empty PR is not a dependency upgrade' };
@@ -166,6 +183,7 @@ function snapshot(api, number) {
 function reconcile(api, number, publish = false, pendingRetries = new Set()) {
   const state = snapshot(api, number);
   const decision = decide(state);
+  if (decision.requiresHumanResume) return decision;
   if (decision.state === 'RETRY_CI' && publish) {
     const key = `${decision.run}:${decision.attempt}`;
     if (pendingRetries.has(key)) return { state: 'WAIT', reason: 'CI retry already requested; awaiting workflow event' };
@@ -185,7 +203,7 @@ function reconcile(api, number, publish = false, pendingRetries = new Set()) {
       state.pr.body.includes(suffix) && description.includes(optIn) && description !== optIn) {
     const fresh = snapshot(api, number);
     const confirmed = decide(fresh);
-    if (!['REPAIR', 'REVIEWED', 'BLOCKED'].includes(confirmed.state) ||
+    if (confirmed.requiresHumanResume || !['REPAIR', 'REVIEWED', 'BLOCKED'].includes(confirmed.state) ||
         fresh.pr.head.sha !== state.pr.head.sha || fresh.pr.body !== state.pr.body) {
       return { state: 'WAIT', reason: 'Candidate or description changed during presentation cleanup' };
     }
