@@ -28,8 +28,9 @@ baselines and source/test comparisons under ignored .maintenance-evidence.
 
 Setup performs a disposable upgraded-build smoke test and restores original sample
 bytes. This does not replace validation of the implementer's actual candidate.
-The immutable evidence cache is keyed by update branch and the trusted master
-catalog/project blobs. A later upgrade after master changes gets fresh evidence,
+The immutable evidence cache is keyed by update branch, the setup catalog hash
+and trusted master project blobs. The catalog need not exist on master yet, so
+the harness PR can validate before installation. A later upgrade after master changes gets fresh evidence,
 even if a branch name is reused; candidate edits alone do not change the key.
 Unrelated master commits do not invalidate the project baseline. A missing cache after package edits blocks setup rather
 than regenerating evidence at the upgraded version. Immutability checks are not a

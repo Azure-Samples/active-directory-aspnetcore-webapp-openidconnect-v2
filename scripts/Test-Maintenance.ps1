@@ -61,10 +61,20 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot initialize offline catalog fixture.' }
     & git -C $scratch add .
     if ($LASTEXITCODE -ne 0) { throw 'Cannot stage offline catalog fixture.' }
+    & git -C $scratch rm --quiet --cached -- scripts/maintenance-samples.json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot simulate master before harness installation.' }
     & git -C $scratch -c user.name=HarnessTest -c user.email=harness@example.invalid -c commit.gpgsign=false commit --quiet -m 'Synthetic original project baseline'
     if ($LASTEXITCODE -ne 0) { throw 'Cannot commit original project fixture.' }
     $baselineCommit = (& git -C $scratch rev-parse HEAD).Trim()
     $originalKey = Get-MaintenanceEvidenceKey -Branch 'copilot/manual-update' -BaselineCommit $baselineCommit -RepositoryRoot $scratch
+    Assert-True ($originalKey -cmatch '^idweb-original-v2-[a-f0-9]{64}$') 'Evidence lookup must work before master contains the harness catalog.'
+    & git -C $scratch add -- scripts/maintenance-samples.json
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot stage catalog installation fixture.' }
+    & git -C $scratch -c user.name=HarnessTest -c user.email=harness@example.invalid -c commit.gpgsign=false commit --quiet -m 'Synthetic harness catalog installation'
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot commit catalog installation fixture.' }
+    $catalogCommit = (& git -C $scratch rev-parse HEAD).Trim()
+    Assert-True ((Get-MaintenanceEvidenceKey -Branch 'copilot/manual-update' -BaselineCommit $catalogCommit -RepositoryRoot $scratch) -ceq $originalKey) 'Installing the unchanged catalog must not change the sample baseline key.'
+    Write-Host 'PASS: original evidence keys work before and after the harness catalog is installed on master.'
     $projectPath = Join-Path $scratch $catalog.projects[0]
     [xml] $futureProject = Get-Content -LiteralPath $projectPath -Raw
     foreach ($reference in $futureProject.SelectNodes('//PackageReference')) {

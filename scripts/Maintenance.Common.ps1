@@ -37,7 +37,8 @@ function Get-MaintenanceEvidenceKey {
 
     if ($Branch -eq 'HEAD' -or $BaselineCommit -cnotmatch '^[a-f0-9]{40}$') { throw 'An identified branch and exact trusted baseline commit are required.' }
     $catalog = Get-MaintenanceCatalog -RepositoryRoot $RepositoryRoot
-    $identity = @($Branch) + @(foreach ($path in @('scripts/maintenance-samples.json') + @($catalog.projects | Sort-Object)) {
+    $catalogHash = (Get-FileHash -LiteralPath (Join-Path $RepositoryRoot 'scripts/maintenance-samples.json') -Algorithm SHA256).Hash
+    $identity = @($Branch, "catalog=$catalogHash") + @(foreach ($path in @($catalog.projects | Sort-Object)) {
         $blob = & git -C $RepositoryRoot rev-parse --verify "${BaselineCommit}:$path"
         if ($LASTEXITCODE -ne 0 -or $blob -cnotmatch '^[a-f0-9]{40}$') { throw "Cannot identify trusted baseline file: $path" }
         "$path=$blob"
