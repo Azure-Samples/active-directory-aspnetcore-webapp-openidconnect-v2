@@ -5,7 +5,7 @@
 This repository demonstrates ASP.NET Core integration through Microsoft.Identity.Web
 (IdWeb). It is not a direct Microsoft.Identity.Client maintenance destination.
 Read scripts/maintenance-samples.json: thirteen retained applications are eligible;
-four UI-test projects are support only; five B2C/sovereign projects are excluded
+five UI-test projects are support only; five B2C/sovereign projects are excluded
 whether present or already removed. Never recreate excluded projects. The harness
 does not depend on the separate cleanup PR.
 
@@ -141,6 +141,12 @@ Explain a package-only result using discovery evidence. Current references still
 require discovery; do not make empty PRs or force unrelated code churn.
 
 ## Validation And Handoff
+
+The separate manual Azure DevOps pilot in build/azure-pipelines-sample-e2e.yml
+is documented in docs/maintenance-harness.md. Its protected live stage is an
+explicitly approved hosted operation, not authority for release-maintenance
+agents to retrieve credentials, provision resources or run local sign-in.
+Its offline runner checks in scripts/Test-SampleE2E.ps1 require no lab access.
 
 Run scripts/Test-Maintenance.ps1, then scripts/Validate-Maintenance.ps1 with
 -CoordinatedManifest $env:MAINTENANCE_COORDINATED_MANIFEST -Build on the approved

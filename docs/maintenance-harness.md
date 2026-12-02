@@ -9,7 +9,7 @@ registration scripts, review policies or merge requirements.
 ## Scope
 
 The catalog in scripts/maintenance-samples.json identifies thirteen eligible
-applications, four support UI-test projects and five excluded B2C/sovereign
+applications, five support UI-test projects and five excluded B2C/sovereign
 projects. Excluded files may be absent. Unknown projects or missing retained
 projects fail validation rather than silently changing the scope.
 
@@ -110,6 +110,87 @@ tokens. Do not add a PAT or copy a local login into Actions secrets. No credenti
 schedule, initial-task automation or production activation is supplied here.
 
 ## Validation
+
+### Manual Azure DevOps E2E Pilot
+
+The branch-only pipeline in `build/azure-pipelines-sample-e2e.yml` is separate
+from maintenance builds. It has no push/PR triggers and opens no PR. The initial
+pilot builds only `1-WebApp-OIDC/1-1-MyOrg` and `UiTests/SignInSmokeTests`, runs
+offline checks, and publishes non-secret binaries. It does not claim coverage of
+the other twelve applications.
+
+In IdentityDivision / IDDP, create a pipeline using the existing GitHub repository,
+select the pilot branch and **Existing Azure Pipelines YAML file**, and select the
+path above. Save/queue it against that branch with `runLiveTests=false` first.
+No new Azure Repos repository or merged PR is necessary. A successful offline run
+is not a successful live sign-in.
+
+If the branch is hosted in an existing GitHub fork because upstream access is
+read-only, select that fork as the Azure DevOps source and authorize its GitHub
+connection. A pipeline pointed at upstream cannot select a fork-only branch.
+The YAML and scripts remain suitable for the upstream repository after review.
+
+Before any credentialed run, an administrator must create and protect the
+`IdentitySamples-SampleE2E` Azure DevOps environment and the dedicated federated
+Azure service connection. Configure approvals/branch controls outside YAML on
+the environment and service connection: authorize only the pilot pipeline and
+the reviewed pilot branch/revision, not all pipelines. Restrict changes to those
+checks and approve the exact queued revision; a branch allowlist alone does not
+approve future commits. Untrusted PR code must never execute with these credentials.
+Do not enable fork triggers or bypass existing organizational requirements.
+
+Provisioning is not included in this branch. Use the new
+`IdentitySamples-Test-WebClient` registration, not existing MSAL applications:
+
+- Register `https://localhost:44321/signin-oidc` as a **Web** redirect and upload
+  the dedicated `IdentitySamples-Test-Auth` public certificate.
+- Pre-consent the sign-in scopes requested by the sample for the lab user/tenant
+  so that first use does not stop at an interactive consent prompt. The runtime
+  pipeline identity must not have directory provisioning or consent privileges.
+- Grant the pipeline identity access only to the dedicated test vault. The
+  `AzureKeyVault@2` task needs secret Get/List access; fetching the certificate's
+  backing secret/PFX requires secret access, not just public certificate access.
+  Use the dedicated vault's narrowly scoped RBAC rather than subscription-wide
+  access. Permit the hosted agent through the approved vault networking policy.
+- Store `IdentitySamples-Test-Auth` as the Key Vault certificate's base64 PFX
+  backing secret (empty export password), plus `IdentitySamples-Test-UserName`
+  and `IdentitySamples-Test-UserPassword` secrets.
+- Use a dedicated cloud-only lab user whose approved policy supports unattended
+  browser sign-in. This test never grants consent or bypasses MFA, Conditional
+  Access, federation, CAPTCHA or expired-password prompts. Resolve such
+  prerequisites administratively; do not weaken tenant-wide policies.
+
+Queue the same branch with `runLiveTests=true` and supply `azureServiceConnection`,
+`keyVaultName`, `tenantId`, `clientId`, and the certificate's 40-character
+`certificateThumbprint`. These parameters are non-secret. Never place passwords,
+PFX contents or private keys in YAML, parameters, appsettings, commits or artifacts.
+
+The protected stage installs the matching Playwright Chromium browser, imports
+the validated authentication certificate into CurrentUser/My, and creates a
+separate temporary localhost HTTPS certificate trusted only on the disposable
+agent. It runs one real anonymous-challenge / certificate-backed code-redemption /
+authenticated-page test. It removes its certificates and temporary HTTPS PFX in
+a finally block; use disposable agents because forced job termination can
+interrupt cleanup. The test stops only its own sample process.
+
+No sample settings or package versions are rewritten. User credentials are not
+passed to the sample process. Test output contains no browser traces, screenshots,
+page HTML, raw application logs or Playwright exception details. TRX publication
+disables attachments, and the runner requires exactly one executed, passing live
+test. Missing configuration, zero discovered tests, skipped tests or failed
+sign-in cannot produce a live success. This pilot does not test Graph calls,
+sign-out, SQL persistence, cross-tenant sign-in, authorization roles/groups or the
+other sample scenarios. Extend coverage before calling the full catalog validated.
+
+Offline runner checks require only PowerShell 7:
+
+```powershell
+pwsh -NoProfile -File .\scripts\Test-SampleE2E.ps1
+```
+
+The pipeline also builds the new test project and runs its `Category=Offline`
+credential-origin guard tests. Live tests must run only on the approved hosted
+agent, after protected-resource approval.
 
 Run the safe mocked suites locally with PowerShell 7 and Node.js:
 

@@ -23,7 +23,7 @@ function Assert-Throws {
 
 $catalog = Get-MaintenanceCatalog
 Assert-True ($catalog.projects.Count -eq 13) 'Expected thirteen retained IdWeb applications.'
-Assert-True ($catalog.supportProjects.Count -eq 4) 'Expected four retained UI-test projects.'
+Assert-True ($catalog.supportProjects.Count -eq 5) 'Expected five retained UI-test projects.'
 Assert-True ($catalog.excludedProjects.Count -eq 5) 'Expected five optional retired projects.'
 foreach ($package in $catalog.packages) {
     $selected = @(Get-MaintenanceSelection -Package $package -TargetVersion '3.7.0')
