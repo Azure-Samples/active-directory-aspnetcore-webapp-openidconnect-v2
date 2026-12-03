@@ -207,8 +207,8 @@ public class SampleSignInTests
                     .Filter(new() { HasText = "UserPrincipalName" }).Locator("th").Nth(1).InnerTextAsync();
                 Assert.True(string.Equals(upn.Trim(), userName, StringComparison.OrdinalIgnoreCase),
                     "Microsoft Graph returned a profile for an unexpected user.");
-                var id = await page.GetByRole(AriaRole.Row)
-                    .Filter(new() { Has = page.GetByRole(AriaRole.Columnheader, new() { Name = "ID", Exact = true }) })
+                var id = await page.Locator("tr")
+                    .Filter(new() { Has = page.Locator("th").Filter(new() { HasTextRegex = new(@"^\s*ID\s*$") }) })
                     .Locator("th").Nth(1).InnerTextAsync();
                 Assert.True(Guid.TryParse(id.Trim(), out var objectId) && objectId != Guid.Empty,
                     "Microsoft Graph did not return a valid user object ID.");
@@ -222,7 +222,7 @@ public class SampleSignInTests
                 })).ToBeVisibleAsync();
             }
         }
-        catch (PlaywrightException)
+        catch (Exception ex) when (ex is PlaywrightException or TimeoutException)
         {
             // Playwright action logs may include filled credentials; never attach the original exception.
             throw new XunitException($"Browser failure while {stage}. Browser logs, pages, screenshots and traces are withheld to protect credentials and tokens.");
