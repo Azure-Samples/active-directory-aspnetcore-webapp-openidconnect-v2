@@ -115,9 +115,9 @@ schedule, initial-task automation or production activation is supplied here.
 
 The branch-only pipeline in `build/azure-pipelines-sample-e2e.yml` is separate
 from maintenance builds. It has no push/PR triggers and opens no PR. The initial
-pilot builds only `1-WebApp-OIDC/1-1-MyOrg` and `UiTests/SignInSmokeTests`, runs
-offline checks, and publishes non-secret binaries. It does not claim coverage of
-the other twelve applications.
+pilot builds `1-WebApp-OIDC/1-1-MyOrg`, `2-WebApp-graph-user/2-1-Call-MSGraph`
+and `UiTests/SignInSmokeTests`, runs offline checks, and publishes non-secret
+binaries. It does not claim coverage of the other eleven applications.
 
 In IdentityDivision / IDDP, create a pipeline using the existing GitHub repository,
 select the pilot branch and **Existing Azure Pipelines YAML file**, and select the
@@ -139,7 +139,8 @@ checks and approve the exact queued revision; a branch allowlist alone does not
 approve future commits. Untrusted PR code must never execute with these credentials.
 Do not enable fork triggers or bypass existing organizational requirements.
 
-Provisioning is not included in this branch. Use the new
+Provisioning is an explicitly authorized administrator operation, not a pipeline
+runtime permission. Use the new
 `IdentitySamples-Test-WebClient` registration, not existing MSAL applications:
 
 - Register `https://localhost:44321/signin-oidc` as a **Web** redirect and upload
@@ -168,17 +169,20 @@ PFX contents or private keys in YAML, parameters, appsettings, commits or artifa
 The protected stage installs the matching Playwright Chromium browser, imports
 the validated authentication certificate into CurrentUser/My, and creates a
 separate temporary localhost HTTPS certificate trusted only on the disposable
-agent. It runs one real anonymous-challenge / certificate-backed code-redemption /
-authenticated-page test. It removes its certificates and temporary HTTPS PFX in
+agent. It runs two real anonymous-challenge / certificate-backed code-redemption
+tests: the basic MyOrg page and the Graph sample's `/Home/Profile` page. The Graph
+test checks the returned user principal name and a valid object ID, rather than
+treating an HTTP 200 or the login page as Graph success. No mailbox/license is
+required for these two tests. It removes its certificates and temporary HTTPS PFX in
 a finally block; use disposable agents because forced job termination can
 interrupt cleanup. The test stops only its own sample process.
 
 No sample settings or package versions are rewritten. User credentials are not
 passed to the sample process. Test output contains no browser traces, screenshots,
 page HTML, raw application logs or Playwright exception details. TRX publication
-disables attachments, and the runner requires exactly one executed, passing live
+disables attachments, and the runner requires exactly two executed, passing live
 test. Missing configuration, zero discovered tests, skipped tests or failed
-sign-in cannot produce a live success. This pilot does not test Graph calls,
+sign-in cannot produce a live success. This pilot does not test Graph contacts,
 sign-out, SQL persistence, cross-tenant sign-in, authorization roles/groups or the
 other sample scenarios. Extend coverage before calling the full catalog validated.
 
@@ -191,6 +195,12 @@ pwsh -NoProfile -File .\scripts\Test-SampleE2E.ps1
 The pipeline also builds the new test project and runs its `Category=Offline`
 credential-origin guard tests. Live tests must run only on the approved hosted
 agent, after protected-resource approval.
+
+The lab user retains the tenant's normal sign-in/password policies; no MFA or
+Conditional Access exclusions are created. Rotate the test password before its
+vault-secret expiration and the certificate before its expiry, updating both
+application public keys and the queued thumbprint when rotating the certificate.
+The authentication certificate's private key must not be copied to the repository.
 
 Run the safe mocked suites locally with PowerShell 7 and Node.js:
 

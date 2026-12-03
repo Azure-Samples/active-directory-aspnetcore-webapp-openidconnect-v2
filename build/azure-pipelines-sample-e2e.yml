@@ -46,14 +46,16 @@ stages:
               pwsh: true
               filePath: scripts\Test-SampleE2E.ps1
           - task: PowerShell@2
-            displayName: Publish the MyOrg sample and build smoke tests
+            displayName: Publish MyOrg and Graph samples and build smoke tests
             inputs:
               pwsh: true
               targetType: inline
               script: |
                 $ErrorActionPreference = 'Stop'
-                dotnet publish '1-WebApp-OIDC\1-1-MyOrg\WebApp-OpenIDConnect-DotNet.csproj' --configuration Release --framework net8.0 --output '$(Build.ArtifactStagingDirectory)\sample-e2e\sample'
+                dotnet publish '1-WebApp-OIDC\1-1-MyOrg\WebApp-OpenIDConnect-DotNet.csproj' --configuration Release --framework net8.0 --output '$(Build.ArtifactStagingDirectory)\sample-e2e\sample\oidc'
                 if ($LASTEXITCODE -ne 0) { throw 'Sample publish failed.' }
+                dotnet publish '2-WebApp-graph-user\2-1-Call-MSGraph\WebApp-OpenIDConnect-DotNet-graph.csproj' --configuration Release --framework net8.0 --output '$(Build.ArtifactStagingDirectory)\sample-e2e\sample\graph'
+                if ($LASTEXITCODE -ne 0) { throw 'Graph sample publish failed.' }
                 dotnet build 'UiTests\SignInSmokeTests\SignInSmokeTests.csproj' --configuration Release --framework net8.0 --output '$(Build.ArtifactStagingDirectory)\sample-e2e\tests'
                 if ($LASTEXITCODE -ne 0) { throw 'Smoke-test build failed.' }
                 dotnet test '$(Build.ArtifactStagingDirectory)\sample-e2e\tests\SignInSmokeTests.dll' --filter 'Category=Offline' --logger 'trx;LogFileName=offline.trx' --results-directory '$(Common.TestResultsDirectory)\sample-e2e-offline' -- RunConfiguration.TreatNoTestsAsError=true
@@ -77,18 +79,18 @@ stages:
               pwsh: true
               targetType: inline
               script: |
-                Write-Host 'Only the MyOrg pilot sample was built. Other sample scenarios are NOT RUN.'
+                Write-Host 'Only the MyOrg and Graph pilot samples were built. Other sample scenarios are NOT RUN.'
                 if ('${{ parameters.runLiveTests }}' -ne 'True') {
                   Write-Host 'Live sign-in: NOT RUN. Queue with runLiveTests=true after configuring the protected environment and service connection.'
                 }
 
   - ${{ if eq(parameters.runLiveTests, true) }}:
       - stage: Live
-        displayName: Protected MyOrg sign-in
+        displayName: Protected MyOrg and Graph tests
         dependsOn: Build
         jobs:
           - deployment: SignIn
-            displayName: Run one real certificate-backed sign-in test
+            displayName: Run two real certificate-backed sample tests
             environment: IdentitySamples-SampleE2E
             timeoutInMinutes: 15
             strategy:
@@ -143,7 +145,7 @@ stages:
                         SecretsFilter: IdentitySamples-Test-Auth,IdentitySamples-Test-UserName,IdentitySamples-Test-UserPassword
                         RunAsPreJob: false
                     - task: PowerShell@2
-                      displayName: Run certificate-backed MyOrg sign-in
+                      displayName: Run certificate-backed sign-in and Graph profile tests
                       inputs:
                         pwsh: true
                         filePath: scripts\Invoke-SampleE2E.ps1
@@ -166,4 +168,4 @@ stages:
                         failTaskOnFailedTests: true
                         failTaskOnMissingResultsFile: true
                         publishRunAttachments: false
-                        testRunTitle: MyOrg live sign-in (one required test)
+                        testRunTitle: Live sign-in and Graph profile (two required tests)

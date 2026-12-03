@@ -39,13 +39,14 @@ try {
     Assert-Rejected { Assert-SampleE2EResult -Path $path }
     foreach ($counters in @(
         'total="0" executed="0" passed="0" failed="0"',
-        'total="1" executed="0" passed="0" failed="0"',
-        'total="1" executed="1" passed="0" failed="1"'
+        'total="2" executed="1" passed="1" failed="0"',
+        'total="2" executed="2" passed="1" failed="1"',
+        'total="1" executed="1" passed="1" failed="0"'
     )) {
         [IO.File]::WriteAllText($path, "<TestRun><ResultSummary><Counters $counters /></ResultSummary></TestRun>")
         Assert-Rejected { Assert-SampleE2EResult -Path $path }
     }
-    [IO.File]::WriteAllText($path, '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary><Counters total="1" executed="1" passed="1" failed="0" /></ResultSummary></TestRun>')
+    [IO.File]::WriteAllText($path, '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010"><ResultSummary><Counters total="2" executed="2" passed="2" failed="0" /></ResultSummary></TestRun>')
     Assert-SampleE2EResult -Path $path
 } finally {
     if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }

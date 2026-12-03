@@ -21,9 +21,9 @@ function Assert-SampleE2EResult {
     if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw 'The required live TRX result is missing.' }
     [xml] $result = Get-Content -LiteralPath $Path -Raw
     $counters = $result.SelectSingleNode('/*[local-name()="TestRun"]/*[local-name()="ResultSummary"]/*[local-name()="Counters"]')
-    if ($null -eq $counters -or $counters.GetAttribute('total') -cne '1' -or
-        $counters.GetAttribute('executed') -cne '1' -or $counters.GetAttribute('passed') -cne '1' -or
+    if ($null -eq $counters -or $counters.GetAttribute('total') -cne '2' -or
+        $counters.GetAttribute('executed') -cne '2' -or $counters.GetAttribute('passed') -cne '2' -or
         $counters.GetAttribute('failed') -cne '0') {
-        throw 'Live validation requires exactly one executed and passing test; missing, skipped or failed tests are not success.'
+        throw 'Live validation requires exactly two executed and passing tests; missing, skipped or failed tests are not success.'
     }
 }

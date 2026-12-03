@@ -6,7 +6,7 @@ using Xunit.Sdk;
 
 namespace SignInSmokeTests;
 
-public class MyOrgSignInTests
+public class SampleSignInTests
 {
     private const string SampleUrl = "https://localhost:44321";
 
@@ -26,9 +26,11 @@ public class MyOrgSignInTests
     public void CredentialsAreRestrictedToTheExpectedHttpsOrigin(string url, bool expected) =>
         Assert.Equal(expected, IsTrustedLoginOrigin(url));
 
-    [Fact]
+    [Theory]
     [Trait("Category", "Live")]
-    public async Task MyOrg_RealUser_CertificateBackedSignIn()
+    [InlineData("oidc", "WebApp-OpenIDConnect-DotNet.dll", false)]
+    [InlineData("graph", "WebApp-OpenIDConnect-DotNet-graph.dll", true)]
+    public async Task RealUser_CertificateBackedSignIn(string sampleDirectory, string assemblyName, bool verifyGraph)
     {
         if (Environment.GetEnvironmentVariable("E2E_ALLOW_LIVE") != "true")
             throw new XunitException("Live tests require explicit pipeline opt-in; they are not skipped as success.");
@@ -38,7 +40,8 @@ public class MyOrgSignInTests
                 ? Environment.GetEnvironmentVariable(name)!
                 : throw new XunitException($"Required setting {name} is missing.");
 
-        var sampleDll = Required("E2E_SAMPLE_DLL");
+        var sampleDll = Path.Combine(Required("E2E_SAMPLE_ROOT"), sampleDirectory, assemblyName);
+        Assert.True(File.Exists(sampleDll), "The selected sample assembly is missing from the pipeline artifact.");
         var tenantId = Required("E2E_TENANT_ID");
         var clientId = Required("E2E_CLIENT_ID");
         var thumbprint = Required("E2E_CERTIFICATE_THUMBPRINT");
@@ -73,6 +76,11 @@ public class MyOrgSignInTests
         startInfo.Environment["AzureAd__ClientCredentials__0__CertificateStorePath"] = "CurrentUser/My";
         startInfo.Environment["AzureAd__ClientCredentials__0__CertificateThumbprint"] = thumbprint;
         startInfo.Environment["Logging__LogLevel__Default"] = "Warning";
+        if (verifyGraph)
+        {
+            startInfo.Environment["DownstreamApi__BaseUrl"] = "https://graph.microsoft.com/v1.0";
+            startInfo.Environment["DownstreamApi__Scopes"] = "User.Read";
+        }
 
         using var sample = Process.Start(startInfo)
             ?? throw new XunitException("The sample process could not be started.");
@@ -152,11 +160,33 @@ public class MyOrgSignInTests
                 await Task.Delay(1000);
             }
             Assert.True(authenticated, "The real user did not reach an authenticated sample page; check lab consent, credentials and approved sign-in policy.");
-            stage = "checking the protected sample content";
-            await Assertions.Expect(page.GetByRole(AriaRole.Heading, new()
+            if (verifyGraph)
             {
-                Name = "ASP.NET Core web app signing-in users in your organization"
-            })).ToBeVisibleAsync();
+                stage = "checking the real Microsoft Graph profile response";
+                var response = await page.GotoAsync(SampleUrl + "/Home/Profile");
+                Assert.True(response?.Status == 200, "The Graph profile endpoint did not return HTTP 200.");
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new()
+                {
+                    Name = "Signed-in user's Profile", Exact = true
+                })).ToBeVisibleAsync();
+                var upn = await page.GetByRole(AriaRole.Row)
+                    .Filter(new() { HasText = "UserPrincipalName" }).Locator("th").Nth(1).InnerTextAsync();
+                Assert.True(string.Equals(upn.Trim(), userName, StringComparison.OrdinalIgnoreCase),
+                    "Microsoft Graph returned a profile for an unexpected user.");
+                var id = await page.GetByRole(AriaRole.Row)
+                    .Filter(new() { Has = page.GetByRole(AriaRole.Columnheader, new() { Name = "ID", Exact = true }) })
+                    .Locator("th").Nth(1).InnerTextAsync();
+                Assert.True(Guid.TryParse(id.Trim(), out var objectId) && objectId != Guid.Empty,
+                    "Microsoft Graph did not return a valid user object ID.");
+            }
+            else
+            {
+                stage = "checking the protected sample content";
+                await Assertions.Expect(page.GetByRole(AriaRole.Heading, new()
+                {
+                    Name = "ASP.NET Core web app signing-in users in your organization"
+                })).ToBeVisibleAsync();
+            }
         }
         catch (PlaywrightException)
         {

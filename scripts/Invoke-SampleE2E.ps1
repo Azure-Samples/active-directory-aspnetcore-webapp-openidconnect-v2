@@ -11,8 +11,8 @@ Assert-SampleE2ESettings
 if (!$IsWindows -or $env:TF_BUILD -ne 'True') { throw 'Live execution is restricted to an approved disposable Windows Azure Pipelines agent.' }
 
 $testAssembly = Join-Path $ArtifactDirectory 'tests\SignInSmokeTests.dll'
-$sampleAssembly = Join-Path $ArtifactDirectory 'sample\WebApp-OpenIDConnect-DotNet.dll'
-foreach ($path in @($testAssembly, $sampleAssembly)) {
+$sampleRoot = Join-Path $ArtifactDirectory 'sample'
+foreach ($path in @($testAssembly, (Join-Path $sampleRoot 'oidc\WebApp-OpenIDConnect-DotNet.dll'), (Join-Path $sampleRoot 'graph\WebApp-OpenIDConnect-DotNet-graph.dll'))) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'The published sample/test artifact is missing.' }
 }
 New-Item -ItemType Directory -Path $ResultsDirectory -Force | Out-Null
@@ -70,13 +70,13 @@ try {
     $roots.Add($httpsCertificate)
     $rootAdded = $true
 
-    $env:E2E_SAMPLE_DLL = $sampleAssembly
+    $env:E2E_SAMPLE_ROOT = $sampleRoot
     $env:E2E_HTTPS_PFX_PATH = $httpsPath
     $env:E2E_HTTPS_PFX_PASSWORD = $httpsPassword
     & dotnet test $testAssembly --filter 'Category=Live' --logger 'trx;LogFileName=live.trx' --results-directory $ResultsDirectory -- RunConfiguration.TreatNoTestsAsError=true
-    if ($LASTEXITCODE -ne 0) { throw 'The live MyOrg sign-in test failed. See the sanitized test-stage failure in Azure DevOps.' }
+    if ($LASTEXITCODE -ne 0) { throw 'A live sample test failed. See the sanitized test-stage failure in Azure DevOps.' }
     Assert-SampleE2EResult -Path $resultPath
-    Write-Host 'PASS: one real certificate-backed MyOrg sign-in. Graph, SQL persistence and other scenarios: NOT RUN.'
+    Write-Host 'PASS: two real certificate-backed sample tests: MyOrg sign-in and Microsoft Graph profile. SQL persistence and other scenarios: NOT RUN.'
 } finally {
     if ($null -ne $bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }
     $env:E2E_AUTH_PFX_BASE64 = $null
