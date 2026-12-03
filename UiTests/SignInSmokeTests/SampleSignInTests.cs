@@ -29,7 +29,7 @@ public class SampleSignInTests
     [Theory]
     [Trait("Category", "Live")]
     [InlineData("oidc", "WebApp-OpenIDConnect-DotNet.dll", false)]
-    [InlineData("graph", "WebApp-OpenIDConnect-DotNet-graph.dll", true)]
+    [InlineData("graph", "CallMSGraph.dll", true)]
     public async Task RealUser_CertificateBackedSignIn(string sampleDirectory, string assemblyName, bool verifyGraph)
     {
         if (Environment.GetEnvironmentVariable("E2E_ALLOW_LIVE") != "true")

@@ -116,8 +116,10 @@ schedule, initial-task automation or production activation is supplied here.
 The branch-only pipeline in `build/azure-pipelines-sample-e2e.yml` is separate
 from maintenance builds. It has no push/PR triggers and opens no PR. The initial
 pilot builds `1-WebApp-OIDC/1-1-MyOrg`, `2-WebApp-graph-user/2-1-Call-MSGraph`
-and `UiTests/SignInSmokeTests`, runs offline checks, and publishes non-secret
-binaries. It does not claim coverage of the other eleven applications.
+and `UiTests/SignInSmokeTests`, validates the required published assemblies
+(including the Graph project's explicit `CallMSGraph.dll` output), runs offline
+checks, and publishes non-secret binaries. Artifact checks run before any lab
+credentials are retrieved. It does not claim coverage of the other eleven applications.
 
 In IdentityDivision / IDDP, create a pipeline using the existing GitHub repository,
 select the pilot branch and **Existing Azure Pipelines YAML file**, and select the

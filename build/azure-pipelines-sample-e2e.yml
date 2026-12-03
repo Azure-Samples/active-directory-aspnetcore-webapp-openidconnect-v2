@@ -58,6 +58,11 @@ stages:
                 if ($LASTEXITCODE -ne 0) { throw 'Graph sample publish failed.' }
                 dotnet build 'UiTests\SignInSmokeTests\SignInSmokeTests.csproj' --configuration Release --framework net8.0 --output '$(Build.ArtifactStagingDirectory)\sample-e2e\tests'
                 if ($LASTEXITCODE -ne 0) { throw 'Smoke-test build failed.' }
+                foreach ($relativePath in @('sample\oidc\WebApp-OpenIDConnect-DotNet.dll', 'sample\graph\CallMSGraph.dll', 'tests\SignInSmokeTests.dll')) {
+                  if (!(Test-Path -LiteralPath (Join-Path '$(Build.ArtifactStagingDirectory)\sample-e2e' $relativePath) -PathType Leaf)) {
+                    throw "A required published E2E assembly is missing: $relativePath"
+                  }
+                }
                 dotnet test '$(Build.ArtifactStagingDirectory)\sample-e2e\tests\SignInSmokeTests.dll' --filter 'Category=Offline' --logger 'trx;LogFileName=offline.trx' --results-directory '$(Common.TestResultsDirectory)\sample-e2e-offline' -- RunConfiguration.TreatNoTestsAsError=true
                 if ($LASTEXITCODE -ne 0) { throw 'Offline smoke-test checks failed.' }
           - task: PublishTestResults@2

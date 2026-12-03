@@ -12,7 +12,7 @@ if (!$IsWindows -or $env:TF_BUILD -ne 'True') { throw 'Live execution is restric
 
 $testAssembly = Join-Path $ArtifactDirectory 'tests\SignInSmokeTests.dll'
 $sampleRoot = Join-Path $ArtifactDirectory 'sample'
-foreach ($path in @($testAssembly, (Join-Path $sampleRoot 'oidc\WebApp-OpenIDConnect-DotNet.dll'), (Join-Path $sampleRoot 'graph\WebApp-OpenIDConnect-DotNet-graph.dll'))) {
+foreach ($path in @($testAssembly, (Join-Path $sampleRoot 'oidc\WebApp-OpenIDConnect-DotNet.dll'), (Join-Path $sampleRoot 'graph\CallMSGraph.dll'))) {
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'The published sample/test artifact is missing.' }
 }
 New-Item -ItemType Directory -Path $ResultsDirectory -Force | Out-Null
