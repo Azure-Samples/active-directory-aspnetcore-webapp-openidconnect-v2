@@ -171,7 +171,11 @@ PFX contents or private keys in YAML, parameters, appsettings, commits or artifa
 The protected stage installs the matching Playwright Chromium browser, imports
 the validated authentication certificate into CurrentUser/My, and creates a
 separate temporary localhost HTTPS certificate trusted only on the disposable
-agent. It runs two real anonymous-challenge / certificate-backed code-redemption
+Microsoft-hosted Windows agent. The agent must be elevated: only the localhost
+public certificate is trusted in LocalMachine/Root, avoiding the interactive
+Windows confirmation for CurrentUser/Root. HTTPS validation remains enabled.
+Sanitized phase messages identify certificate-setup stalls without logging secrets.
+It runs two real anonymous-challenge / certificate-backed code-redemption
 tests: the basic MyOrg page and the Graph sample's `/Home/Profile` page. The Graph
 test checks the returned user principal name and a valid object ID, rather than
 treating an HTTP 200 or the login page as Graph success. No mailbox/license is

@@ -9,6 +9,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'SampleE2E.Common.ps1')
 Assert-SampleE2ESettings
 if (!$IsWindows -or $env:TF_BUILD -ne 'True') { throw 'Live execution is restricted to an approved disposable Windows Azure Pipelines agent.' }
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+try {
+    if (![System.Security.Principal.WindowsPrincipal]::new($identity).IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Live execution requires an elevated disposable hosted agent to configure localhost certificate trust without interactive prompts.'
+    }
+} finally { $identity.Dispose() }
 
 $testAssembly = Join-Path $ArtifactDirectory 'tests\SignInSmokeTests.dll'
 $sampleRoot = Join-Path $ArtifactDirectory 'sample'
@@ -21,15 +27,17 @@ if (Test-Path -LiteralPath $resultPath) { throw 'Results must use a fresh direct
 
 $thumbprint = $env:E2E_CERTIFICATE_THUMBPRINT.ToUpperInvariant()
 $store = [System.Security.Cryptography.X509Certificates.X509Store]::new('My', 'CurrentUser')
-$roots = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
+$roots = [System.Security.Cryptography.X509Certificates.X509Store]::new('Root', 'LocalMachine')
 $authCertificate = $null
 $httpsCertificate = $null
+$httpsTrustCertificate = $null
 $rsa = $null
 $httpsPath = Join-Path $env:AGENT_TEMPDIRECTORY ("sample-e2e-https-" + [guid]::NewGuid() + '.pfx')
 $authAdded = $false
 $rootAdded = $false
 $bytes = $null
 try {
+    Write-Host 'Preparing and validating the dedicated authentication certificate.'
     $store.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
     $roots.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite)
     if (@($store.Certificates | Where-Object Thumbprint -EQ $thumbprint).Count) { throw 'The test certificate already exists on this agent; use a fresh disposable agent.' }
@@ -52,6 +60,7 @@ try {
     $authAdded = $true
     [Array]::Clear($bytes, 0, $bytes.Length)
 
+    Write-Host 'Authentication certificate imported. Creating the temporary localhost HTTPS certificate.'
     $rsa = [System.Security.Cryptography.RSA]::Create(2048)
     $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
         'CN=localhost', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
@@ -67,9 +76,12 @@ try {
     Write-Host "##vso[task.setsecret]$httpsPassword"
     [IO.File]::WriteAllBytes($httpsPath, $httpsCertificate.Export(
         [System.Security.Cryptography.X509Certificates.X509ContentType]::Pfx, $httpsPassword))
-    $roots.Add($httpsCertificate)
+    $httpsTrustCertificate = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($httpsCertificate.RawData)
+    Write-Host 'Trusting the localhost public certificate in LocalMachine/Root on the disposable hosted agent.'
+    $roots.Add($httpsTrustCertificate)
     $rootAdded = $true
 
+    Write-Host 'Localhost HTTPS trust configured. Starting the two live sample tests.'
     $env:E2E_SAMPLE_ROOT = $sampleRoot
     $env:E2E_HTTPS_PFX_PATH = $httpsPath
     $env:E2E_HTTPS_PFX_PASSWORD = $httpsPassword
@@ -78,12 +90,13 @@ try {
     Assert-SampleE2EResult -Path $resultPath
     Write-Host 'PASS: two real certificate-backed sample tests: MyOrg sign-in and Microsoft Graph profile. SQL persistence and other scenarios: NOT RUN.'
 } finally {
+    Write-Host 'Removing test certificates and the temporary localhost HTTPS PFX.'
     if ($null -ne $bytes) { [Array]::Clear($bytes, 0, $bytes.Length) }
     $env:E2E_AUTH_PFX_BASE64 = $null
     $env:E2E_USER_PASSWORD = $null
     $env:E2E_HTTPS_PFX_PASSWORD = $null
     try {
-        if ($rootAdded) { $roots.Remove($httpsCertificate) }
+        if ($rootAdded) { $roots.Remove($httpsTrustCertificate) }
     } finally {
         try {
             if ($authAdded) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force }
@@ -93,6 +106,7 @@ try {
             } finally {
                 if ($null -ne $authCertificate) { $authCertificate.Dispose() }
                 if ($null -ne $httpsCertificate) { $httpsCertificate.Dispose() }
+                if ($null -ne $httpsTrustCertificate) { $httpsTrustCertificate.Dispose() }
                 if ($null -ne $rsa) { $rsa.Dispose() }
                 $roots.Dispose()
                 $store.Dispose()
