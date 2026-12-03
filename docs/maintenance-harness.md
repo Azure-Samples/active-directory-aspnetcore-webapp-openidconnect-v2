@@ -185,7 +185,9 @@ interrupt cleanup. The test stops only its own sample process.
 
 No sample settings or package versions are rewritten. User credentials are not
 passed to the sample process. Test output contains no browser traces, screenshots,
-page HTML, raw application logs or Playwright exception details. TRX publication
+page HTML, raw application logs or Playwright exception details. Authentication
+failures report only a fixed classification or an AADSTS error code, not the
+surrounding page text or credentials. TRX publication
 disables attachments, and the runner requires exactly two executed, passing live
 test. Missing configuration, zero discovered tests, skipped tests or failed
 sign-in cannot produce a live success. This pilot does not test Graph contacts,

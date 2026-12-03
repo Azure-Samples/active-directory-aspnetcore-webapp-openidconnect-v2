@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 using Xunit;
 using Xunit.Sdk;
@@ -25,6 +26,29 @@ public class SampleSignInTests
     [InlineData("https://localhost:44321/", false)]
     public void CredentialsAreRestrictedToTheExpectedHttpsOrigin(string url, bool expected) =>
         Assert.Equal(expected, IsTrustedLoginOrigin(url));
+
+    internal static string DescribeAuthenticationFailure(string visibleText)
+    {
+        var code = Regex.Match(visibleText, @"\bAADSTS[0-9]{5,9}\b");
+        if (code.Success)
+            return $"Authentication failed with {code.Value}; page contents are withheld.";
+        if (visibleText.Contains("More information required", StringComparison.OrdinalIgnoreCase) ||
+            visibleText.Contains("Keep your account secure", StringComparison.OrdinalIgnoreCase) ||
+            visibleText.Contains("Approve sign in request", StringComparison.OrdinalIgnoreCase) ||
+            visibleText.Contains("Verify your identity", StringComparison.OrdinalIgnoreCase))
+            return "Entra requires security-information registration or additional verification; it is not bypassed.";
+        if (visibleText.Contains("password is incorrect", StringComparison.OrdinalIgnoreCase) ||
+            visibleText.Contains("incorrect password", StringComparison.OrdinalIgnoreCase))
+            return "Entra rejected the test-user password; page contents are withheld.";
+        return "Authentication did not complete; check the dedicated user's approved sign-in policy and app configuration.";
+    }
+
+    [Theory]
+    [Trait("Category", "Offline")]
+    [InlineData("AADSTS50079: synthetic-user synthetic-password synthetic-token", "Authentication failed with AADSTS50079; page contents are withheld.")]
+    [InlineData("More information required synthetic-user synthetic-password synthetic-token", "Entra requires security-information registration or additional verification; it is not bypassed.")]
+    public void AuthenticationDiagnosticsDoNotEchoPageContents(string visibleText, string expected) =>
+        Assert.Equal(expected, DescribeAuthenticationFailure(visibleText));
 
     [Theory]
     [Trait("Category", "Live")]
@@ -159,7 +183,17 @@ public class SampleSignInTests
                 }
                 await Task.Delay(1000);
             }
-            Assert.True(authenticated, "The real user did not reach an authenticated sample page; check lab consent, credentials and approved sign-in policy.");
+            if (!authenticated)
+            {
+                if (IsTrustedLoginOrigin(page.Url))
+                    throw new XunitException("Entra sign-in page: " +
+                        DescribeAuthenticationFailure(await page.Locator("body").InnerTextAsync()));
+                if (Uri.TryCreate(page.Url, UriKind.Absolute, out var callback) &&
+                    callback.GetLeftPart(UriPartial.Authority) == SampleUrl)
+                    throw new XunitException("Sample callback did not establish the authenticated page: " +
+                        DescribeAuthenticationFailure(await page.Locator("body").InnerTextAsync()));
+                throw new XunitException("Sign-in left the expected Entra/sample origins; external prompts and policy requirements are not bypassed.");
+            }
             if (verifyGraph)
             {
                 stage = "checking the real Microsoft Graph profile response";
