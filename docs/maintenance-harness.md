@@ -134,11 +134,13 @@ The YAML and scripts remain suitable for the upstream repository after review.
 
 Before any credentialed run, an administrator must create and protect the
 `IdentitySamples-SampleE2E` Azure DevOps environment and the dedicated federated
-Azure service connection. Configure approvals/branch controls outside YAML on
-the environment and service connection: authorize only the pilot pipeline and
-the reviewed pilot branch/revision, not all pipelines. Restrict changes to those
-checks and approve the exact queued revision; a branch allowlist alone does not
-approve future commits. Untrusted PR code must never execute with these credentials.
+Azure service connection. Authorize only the pilot pipeline, not all pipelines,
+and restrict environment/service-connection administration to trusted maintainers.
+The pilot's dedicated per-run approval check was removed at the maintainer's
+request; a queued live run proceeds automatically after a successful build.
+This does not enable push/PR triggers or remove organizational requirements.
+Use only reviewed source revisions; pipeline-only authorization does not make
+arbitrary branch contents trusted. Untrusted PR code must never execute with these credentials.
 Do not enable fork triggers or bypass existing organizational requirements.
 
 Provisioning is an explicitly authorized administrator operation, not a pipeline
