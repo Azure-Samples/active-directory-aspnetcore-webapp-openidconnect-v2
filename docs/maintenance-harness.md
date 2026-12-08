@@ -75,7 +75,9 @@ before publication. The workflow serializes its own runs; a simultaneous externa
 publisher can still race the final check. Feed/API failures stop, not no-op.
 
 The existing evidence fetcher prepares pristine original evidence before the
-implementer/planner runs. Workflow-candidate mode allows only modifications to
+implementer/planner runs. SDK source evidence stays in RUNNER_TEMP outside the
+sample checkout so the recursive sample solution glob cannot build SDK evidence.
+Workflow-candidate mode allows only modifications to
 existing C#, Markdown and project files inside outdated project directories.
 No new files, harness/configuration changes, commits or publication by the agent
 are accepted. Missing evidence, blocked planning or any failed check stops the

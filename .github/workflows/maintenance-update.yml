@@ -59,8 +59,9 @@ jobs:
           ./scripts/Test-Maintenance.ps1
           ./scripts/Test-MaintenanceRelease.ps1
           ./scripts/Test-MaintenanceUpdater.ps1
-          ./scripts/Get-IdWebSourceEvidence.ps1 -CoordinatedLatest
-          $manifest = Join-Path $PWD '.maintenance-evidence/coordinated-manifest.json'
+          $evidenceDirectory = Join-Path $env:RUNNER_TEMP 'idweb-original-evidence'
+          ./scripts/Get-IdWebSourceEvidence.ps1 -CoordinatedLatest -OutputDirectory $evidenceDirectory
+          $manifest = Join-Path $evidenceDirectory 'coordinated-manifest.json'
           ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $manifest -SetupCheck
           $plan = Get-Content "$env:RUNNER_TEMP/update-plan.json" -Raw | ConvertFrom-Json
           $evidence = Get-Content $manifest -Raw | ConvertFrom-Json
@@ -84,7 +85,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           copilot --agent=sample-implementer --no-ask-user \
-            --allow-tool=read --allow-tool=search --allow-tool=edit --allow-tool=agent --allow-tool=task \
+            --allow-tool=read --allow-tool=search --allow-tool=write --allow-tool=agent --allow-tool=task \
             --allow-tool='shell(git diff:*)' --allow-tool='shell(git status:*)' \
             --allow-tool='shell(git show:*)' --allow-tool='shell(pwsh:*)' \
             --allow-tool='shell(dotnet build:*)' --allow-tool='shell(node --test:*)' \
