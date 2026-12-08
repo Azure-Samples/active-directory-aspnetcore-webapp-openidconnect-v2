@@ -2,8 +2,6 @@ name: IdWeb maintenance updater
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 9 * * 1' # Monday, 09:00 UTC
 
 permissions:
   contents: read

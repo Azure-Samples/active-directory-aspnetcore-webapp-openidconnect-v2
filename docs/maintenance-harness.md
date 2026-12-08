@@ -52,12 +52,12 @@ integration checks need separately approved identities and test procedures.
 
 ## Operation
 
-### Scheduled or manually dispatched updater
+### Manually dispatched updater
 
 The `IdWeb maintenance updater` workflow in
 `.github/workflows/maintenance-update.yml` is the entry point for new automated
 updates. After merge to master, use Actions > IdWeb maintenance updater > Run
-workflow, or let its Monday 09:00 UTC schedule run. It runs only in the upstream
+workflow. No schedule is enabled. It runs only in the upstream
 repository on master. No personal token or cloud-agent task is used.
 
 An organization administrator must enable **Allow use of Copilot CLI billed to
