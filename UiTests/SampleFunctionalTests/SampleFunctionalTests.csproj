@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsTestProject>true</IsTestProject>
+    <SampleScenario Condition="'$(SampleScenario)' == ''">API_MYORG</SampleScenario>
+    <SampleProject Condition="'$(SampleProject)' == ''">..\..\4-WebApp-your-API\4-1-MyOrg\TodoListService\TodoListService.csproj</SampleProject>
+    <DefineConstants>$(DefineConstants);FUNCTIONAL_$(SampleScenario)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="$(MicrosoftNetTestSdkVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="$(MicrosoftAspNetCoreMvcTestingVersion)" />
+    <PackageReference Include="xunit" Version="$(XunitVersion)" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="$(XunitRunnerVisualStudioVersion)">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <ProjectReference Include="$(SampleProject)" Aliases="Sample" />
+    <AssemblyMetadata Include="SampleProject" Value="$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\$(SampleProject)'))" />
+  </ItemGroup>
+</Project>
