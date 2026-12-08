@@ -27,7 +27,9 @@
     "UiTests/AnyOrgOrPersonalUiTest/AnyOrgOrPersonalUiTest.csproj",
     "UiTests/Common/Common.csproj",
     "UiTests/GraphUserTokenCache/GraphUserTokenCache.csproj",
-    "UiTests/HybridFlowUiTest/HybridFlowUiTest.csproj"
+    "UiTests/HybridFlowUiTest/HybridFlowUiTest.csproj",
+    "UiTests/SampleFunctionalTests/SampleFunctionalTests.csproj",
+    "UiTests/SignInSmokeTests/SignInSmokeTests.csproj"
   ],
   "excludedProjects": [
     "1-WebApp-OIDC/1-5-B2C/WebApp-OpenIDConnect-DotNet.csproj",

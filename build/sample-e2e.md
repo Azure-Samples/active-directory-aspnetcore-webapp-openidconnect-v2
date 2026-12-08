@@ -93,6 +93,8 @@ fork's separate AnyOrg `Startup.cs` Graph scope-binding fix is not included.
 The new tests exercise the upstream implementation as it is and may expose
 existing defects; any application fix belongs in a separate reviewed change.
 
-PR #833's existing maintenance harness and manual review-loop workflow are
-unchanged by this test-only port. This pipeline does not invoke that workflow;
-leave it undispatched for a stop-on-failure update-and-test process.
+The only PR #833 harness integration is registering the two new test projects in
+the existing support-project catalog and updating its inventory regression check.
+They are not added to the thirteen applications selected for dependency updates.
+The existing manual review-loop workflow is unchanged and is not invoked by this
+pipeline; leave it undispatched for a stop-on-failure update-and-test process.
