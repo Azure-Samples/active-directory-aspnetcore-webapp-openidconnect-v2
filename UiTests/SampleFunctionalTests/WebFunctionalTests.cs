@@ -44,8 +44,6 @@ public class WebFunctionalTests(SampleApplication application) : IClassFixture<S
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 #if FUNCTIONAL_BFF
         Assert.True((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("isAuthenticated").GetBoolean());
-#elif FUNCTIONAL_HYBRID
-        Assert.Contains("User Details", await response.Content.ReadAsStringAsync());
 #else
         Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
 #endif

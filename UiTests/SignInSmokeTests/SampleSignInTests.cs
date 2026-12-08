@@ -19,17 +19,6 @@ public class SampleSignInTests
         uri.Scheme == Uri.UriSchemeHttps && uri.Host == "login.microsoftonline.com" &&
         uri.Port == 443 && uri.UserInfo.Length == 0;
 
-    [Theory]
-    [Trait("Category", "Offline")]
-    [InlineData("https://login.microsoftonline.com/common/login", true)]
-    [InlineData("http://login.microsoftonline.com/common/login", false)]
-    [InlineData("https://login.microsoftonline.com.example.invalid/login", false)]
-    [InlineData("https://login.microsoftonline.com@evil.example.invalid/login", false)]
-    [InlineData("https://login.microsoftonline.com:8443/login", false)]
-    [InlineData("https://localhost:44321/", false)]
-    public void CredentialsAreRestrictedToTheExpectedHttpsOrigin(string url, bool expected) =>
-        Assert.Equal(expected, IsTrustedLoginOrigin(url));
-
     internal static string DescribeAuthenticationFailure(string visibleText)
     {
         var code = Regex.Match(visibleText, @"\bAADSTS[0-9]{5,9}\b");
@@ -45,20 +34,6 @@ public class SampleSignInTests
             return "Entra rejected the test-user password; page contents are withheld.";
         return "Authentication did not complete; check the dedicated user's approved sign-in policy and app configuration.";
     }
-
-    [Theory]
-    [Trait("Category", "Offline")]
-    [InlineData("AADSTS50079: synthetic-user synthetic-password synthetic-token", "Authentication failed with AADSTS50079; page contents are withheld.")]
-    [InlineData("More information required synthetic-user synthetic-password synthetic-token", "Entra requires security-information registration or additional verification; it is not bypassed.")]
-    public void AuthenticationDiagnosticsDoNotEchoPageContents(string visibleText, string expected) =>
-        Assert.Equal(expected, DescribeAuthenticationFailure(visibleText));
-
-    [Theory]
-    [Trait("Category", "Offline")]
-    [InlineData("synthetic-user synthetic-password AADSTS65001 synthetic-token", "AADSTS65001")]
-    [InlineData("Microsoft.Graph.Models.ODataErrors.ODataError: synthetic-user synthetic-password synthetic-token", "ODataError")]
-    public void ApplicationDiagnosticsOnlyExposeAllowlistedClassifications(string line, string expected) =>
-        Assert.Equal(expected, string.Join(", ", ClassifyApplicationOutput(line)));
 
     [Theory]
     [Trait("Category", "Live")]

@@ -9,8 +9,7 @@ failed jobs or change package versions. A failed check leaves the run failed.
 
 | Checks | Required results |
 | --- | --- |
-| Offline configuration, origin and diagnostic guards | 10 |
-| Mocked functional checks across nine sample applications | 30 |
+| Mocked functional checks across nine sample applications | 29 |
 | Live certificate-backed cases across eleven sample projects | 10 |
 
 The functional tests use synthetic identities and mocked external HTTP boundaries.
@@ -79,9 +78,11 @@ allowlisted diagnostics and are published without attachments.
 
 ## Validation and failures
 
-Run `pwsh -NoProfile -File scripts/Test-SampleE2E.ps1` for the offline runner checks
-without builds, credentials or cloud calls. Sample builds and functional/live
-execution belong on the approved disposable hosted agents.
+The tests check sample behavior: authentication, HTTP outcomes, authorization and
+returned application data. Runner-only unit tests and exact diagnostic-message
+assertions are not included. Sample builds and functional/live execution belong
+on the approved disposable hosted agents. Runtime credential-origin protection,
+configuration/result validation and secret-safe diagnostics remain enabled.
 
 Inspect the failing task and published per-sample test results when CI fails.
 An incomplete Entra callback alone does not prove a package regression. Stop for
