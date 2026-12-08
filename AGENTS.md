@@ -39,12 +39,26 @@ download SDK/packages, or fabricate an original baseline from edited files.
 Tags are advisory, never substitute for NuGet's commit. No fallback to SDK main
 or release notes alone. Do not commit evidence.
 
-Use the sample-implementer custom agent. It must actually invoke the read-only
-sample-planner before edits with the actual sample paths, original manifest,
-target, and relevant bounded source/diff excerpts. GitHub Copilot code review
+For release implementation, use one sample-implementer custom agent. If the
+current session is already running as sample-implementer, perform the work
+directly; this instruction does not require invoking another implementer.
+A general coordinator may delegate implementation once to sample-implementer,
+then await its result instead of creating additional implementation layers.
+The implementer owns edits, validation, builds and publication directly. It must
+not invoke itself, another implementer, or a coordinator to repeat this role.
+Its only delegated role is the read-only sample-planner, which must not delegate
+or apply the implementer-routing instructions to itself.
+
+The implementer must actually invoke sample-planner before edits with the actual
+sample paths, original manifest, target, and relevant bounded source/diff excerpts.
+GitHub Copilot code review
 reviews the published PR; do not invoke a separate custom reviewer subagent.
 NEEDS_EVIDENCE requests must be answered from the original prepared sources/diffs
-and the planner reinvoked. Missing required implementation evidence or planner
+and the planner reinvoked directly by the same implementer, not through another
+implementation agent. If planner invocation hits a platform depth limit, stop
+BLOCKED and report the failed invocation; do not spawn another implementer to
+retry it or treat the required planning step as optional.
+Missing required implementation evidence or planner
 tools means BLOCKED, not permission to skip compatibility discovery.
 
 Before publishing, verify an active native Copilot automatic-review rule applies
