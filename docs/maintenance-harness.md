@@ -52,6 +52,51 @@ integration checks need separately approved identities and test procedures.
 
 ## Operation
 
+### Scheduled or manually dispatched updater
+
+The `IdWeb maintenance updater` workflow in
+`.github/workflows/maintenance-update.yml` is the entry point for new automated
+updates. After merge to master, use Actions > IdWeb maintenance updater > Run
+workflow, or let its Monday 09:00 UTC schedule run. It runs only in the upstream
+repository on master. No personal token or cloud-agent task is used.
+
+An organization administrator must enable **Allow use of Copilot CLI billed to
+the organization**, and repository/organization Actions policy must allow Actions
+to create pull requests. The candidate job uses read-only repository access plus
+`copilot-requests: write`; only the separate non-AI publication job has contents,
+pull-request and Actions write permissions. The CLI is installed from the current
+`@github/copilot` release to support organization-billed token authentication.
+
+Discovery checks all six cataloged package feeds and never downgrades. No newer
+references means no implementation or PR. As a conservative duplicate/conflict
+guard, any open PR targeting master that touches an affected project file skips
+the update, even if its title or target version differs. This is checked again
+before publication. The workflow serializes its own runs; a simultaneous external
+publisher can still race the final check. Feed/API failures stop, not no-op.
+
+The existing evidence fetcher prepares pristine original evidence before the
+implementer/planner runs. Workflow-candidate mode allows only modifications to
+existing C#, Markdown and project files inside outdated project directories.
+No new files, harness/configuration changes, commits or publication by the agent
+are accepted. Missing evidence, blocked planning or any failed check stops the
+workflow without a PR. These guards are not a sandbox against malicious sample
+code; only trusted master is an entry point and the AI job has no write token.
+
+The workflow reruns offline harness suites, original-manifest validation with all
+retained-project builds, and the solution build before exporting a candidate.
+The separate publication job checks for overlap and unchanged master, applies
+only that candidate, pushes it and opens the PR with the changes already present.
+It does not use the autonomy marker or start the legacy repair controller.
+
+Because `GITHUB_TOKEN` publication suppresses automatic GitHub Actions PR runs,
+the publisher explicitly dispatches `.NET` and `Maintenance validation` against
+the new branch and waits for each exact-head result. It does not rerun or repair
+failures, approve anything, or merge. Live Azure tests remain a separate Azure
+Pipelines PR integration; verify that integration and protected-resource access
+for bot-created PRs independently. This workflow does not claim live tests ran.
+
+### Legacy cloud-agent review/repair controller
+
 After merge, a maintainer starts a sample-implementer cloud task in this repository
 against master. AGENTS.md defines its planner, original-evidence, candidate-build,
 metadata and same-PR repair contract. Keep its description concise and retain
@@ -116,6 +161,7 @@ Run the safe mocked suites locally with PowerShell 7 and Node.js:
 ```powershell
 pwsh -NoProfile -File ./scripts/Test-Maintenance.ps1
 pwsh -NoProfile -File ./scripts/Test-MaintenanceRelease.ps1
+pwsh -NoProfile -File ./scripts/Test-MaintenanceUpdater.ps1
 node --test .github/scripts/maintenance-review-loop.test.cjs
 ```
 

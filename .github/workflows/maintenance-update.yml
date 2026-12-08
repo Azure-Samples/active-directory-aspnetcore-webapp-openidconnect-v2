@@ -1,0 +1,207 @@
+name: IdWeb maintenance updater
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 9 * * 1' # Monday, 09:00 UTC
+
+permissions:
+  contents: read
+
+concurrency:
+  group: idweb-maintenance-updater
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.repository == 'Azure-Samples/active-directory-aspnetcore-webapp-openidconnect-v2' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: read
+      pull-requests: read
+      copilot-requests: write
+    outputs:
+      ready: ${{ steps.candidate.outputs.ready }}
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+        with:
+          persist-credentials: false
+      - name: Discover updates and skip overlapping PRs
+        id: discovery
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/Maintenance.Updater.ps1
+          $plan = Get-MaintenanceUpdatePlan
+          if (!$plan.projects.Count) {
+            'No newer stable IdWeb references; no PR created.' >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $existing = Find-MaintenanceOverlappingPullRequest -Repository $env:GITHUB_REPOSITORY -Projects $plan.projects
+          if ($existing) {
+            "Skipped: an open PR already edits an affected project: $existing" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $plan | ConvertTo-Json -Depth 10 | Set-Content "$env:RUNNER_TEMP/update-plan.json"
+          'needed=true' >> $env:GITHUB_OUTPUT
+      - uses: actions/setup-dotnet@55ec9447dda3d1cf6bd587150f3262f30ee10815 # v3.4.2
+        if: steps.discovery.outputs.needed == 'true'
+        with:
+          dotnet-version: |
+            8.x
+            9.x
+      - name: Prepare immutable original evidence
+        if: steps.discovery.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./scripts/Test-Maintenance.ps1
+          ./scripts/Test-MaintenanceRelease.ps1
+          ./scripts/Test-MaintenanceUpdater.ps1
+          ./scripts/Get-IdWebSourceEvidence.ps1 -CoordinatedLatest
+          $manifest = Join-Path $PWD '.maintenance-evidence/coordinated-manifest.json'
+          ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $manifest -SetupCheck
+          $plan = Get-Content "$env:RUNNER_TEMP/update-plan.json" -Raw | ConvertFrom-Json
+          $evidence = Get-Content $manifest -Raw | ConvertFrom-Json
+          foreach ($package in $plan.packages) {
+            $entry = @($evidence.packages | Where-Object package -CEQ $package.package)
+            if ($entry.Count -ne 1 -or $entry[0].targetVersion -cne $package.targetVersion) {
+              throw 'NuGet changed after discovery; stop and start a fresh run.'
+            }
+          }
+          "MAINTENANCE_COORDINATED_MANIFEST=$manifest" >> $env:GITHUB_ENV
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.discovery.outputs.needed == 'true'
+        with:
+          node-version: '24'
+      - name: Install Copilot CLI
+        if: steps.discovery.outputs.needed == 'true'
+        run: npm install --global @github/copilot
+      - name: Implement locally with read-only GitHub credentials
+        if: steps.discovery.outputs.needed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          copilot --agent=sample-implementer --no-ask-user \
+            --allow-tool=read --allow-tool=search --allow-tool=edit --allow-tool=agent --allow-tool=task \
+            --allow-tool='shell(git diff:*)' --allow-tool='shell(git status:*)' \
+            --allow-tool='shell(git show:*)' --allow-tool='shell(pwsh:*)' \
+            --allow-tool='shell(dotnet build:*)' --allow-tool='shell(node --test:*)' \
+            --add-dir="$RUNNER_TEMP" \
+            -p "Run in workflow-candidate mode described in AGENTS.md. The approved hosted workflow has prepared ORIGINAL MAINTENANCE_COORDINATED_MANIFEST. Read $RUNNER_TEMP/update-plan.json. Invoke the read-only sample-planner, make the evidence-backed latest stable IdWeb updates, and validate/build. Only edit existing .csproj, .cs or .md files inside the selected project directories. Do not commit, push, create PRs, start cloud tasks, invoke controllers, rerun workflows, merge, or repair failures. The workflow owns publication after independent checks. On any failure stop and write {\"status\":\"blocked\",\"body\":\"reason\"} to $RUNNER_TEMP/update-result.json. Only after successful implementation and required checks write {\"status\":\"ready\",\"body\":\"concise PR description with changed versions, exact source links, planner findings, actual checks and DEFER/NOT RUN gaps\"} there. Missing evidence or planner tools means blocked. Do not claim functional/live tests ran."
+      - name: Independently validate the candidate before publication
+        id: candidate
+        if: steps.discovery.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $result = Get-Content "$env:RUNNER_TEMP/update-result.json" -Raw | ConvertFrom-Json
+          if ($result.status -cne 'ready' -or [string]::IsNullOrWhiteSpace($result.body)) { throw "Agent did not produce a ready candidate: $($result.body)" }
+          git diff --exit-code $env:GITHUB_SHA -- scripts .github AGENTS.md
+          if ($LASTEXITCODE -ne 0) { throw 'Agent modified the trusted harness.' }
+          . ./scripts/Maintenance.Updater.ps1
+          $plan = Get-Content "$env:RUNNER_TEMP/update-plan.json" -Raw | ConvertFrom-Json
+          Assert-MaintenanceCandidateScope -Baseline $env:GITHUB_SHA -Projects $plan.projects
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate whitespace validation failed.' }
+          ./scripts/Test-Maintenance.ps1
+          ./scripts/Test-MaintenanceRelease.ps1
+          ./scripts/Test-MaintenanceUpdater.ps1
+          node --test .github/scripts/maintenance-review-loop.test.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Controller regression suite failed.' }
+          ./scripts/Validate-Maintenance.ps1 -CoordinatedManifest $env:MAINTENANCE_COORDINATED_MANIFEST -Build
+          dotnet build buildAllSlns.proj
+          if ($LASTEXITCODE -ne 0) { throw 'Solution build failed.' }
+          $output = New-Item -ItemType Directory "$env:RUNNER_TEMP/maintenance-candidate"
+          git diff --binary "--output=$output/candidate.patch" $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot export validated candidate.' }
+          $result.body | Set-Content "$output/body.md"
+          Copy-Item "$env:RUNNER_TEMP/update-plan.json" "$output/plan.json"
+          'ready=true' >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.candidate.outputs.ready == 'true'
+        with:
+          name: maintenance-candidate
+          path: ${{ runner.temp }}/maintenance-candidate
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    needs: candidate
+    if: needs.candidate.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: maintenance-candidate
+          path: ${{ runner.temp }}/maintenance-candidate
+      - name: Publish once, then explicitly run GitHub CI on the exact candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./scripts/Maintenance.Updater.ps1
+          $directory = "$env:RUNNER_TEMP/maintenance-candidate"
+          $plan = Get-Content "$directory/plan.json" -Raw | ConvertFrom-Json
+          $existing = Find-MaintenanceOverlappingPullRequest -Repository $env:GITHUB_REPOSITORY -Projects $plan.projects
+          if ($existing) {
+            "Skipped publication: overlapping PR appeared during implementation: $existing" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $remote = git ls-remote origin refs/heads/master
+          if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -cne $env:GITHUB_SHA) { throw 'Master changed during validation; start a fresh run.' }
+          git apply --check "$directory/candidate.patch"
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid candidate patch.' }
+          git apply "$directory/candidate.patch"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot apply candidate patch.' }
+          Assert-MaintenanceCandidateScope -Baseline $env:GITHUB_SHA -Projects $plan.projects
+          $branch = "maintenance/idweb-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          git switch -c $branch
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot create candidate branch.' }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          $versions = @($plan.packages | Where-Object { $_.projects.Count } | ForEach-Object targetVersion | Sort-Object -Unique)
+          $title = "IdWeb: update to $($versions -join ', ')"
+          git add --update
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot stage candidate.' }
+          git commit -m $title -m 'Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>'
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot commit candidate.' }
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot identify candidate head.' }
+          "`nCandidate: $head`n`nPre-publication offline suites, retained-project builds and solution build passed. GitHub CI is explicitly dispatched by the updater. Functional/live tests: NOT RUN by this workflow. No automatic repair or merge." >> "$directory/body.md"
+          gh auth setup-git
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot configure workflow publication authentication.' }
+          git push origin "HEAD:refs/heads/$branch"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot push candidate branch.' }
+          $url = gh pr create --repo $env:GITHUB_REPOSITORY --base master --head $branch --title $title --body-file "$directory/body.md"
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot create PR; candidate branch was pushed.' }
+          "Published $url at $head. No repair cycles or merges." >> $env:GITHUB_STEP_SUMMARY
+          foreach ($workflow in @('dotnet.yml', 'maintenance-validation.yml')) {
+            gh workflow run $workflow --repo $env:GITHUB_REPOSITORY --ref $branch
+            if ($LASTEXITCODE -ne 0) { throw "Cannot explicitly dispatch $workflow." }
+            $run = $null
+            for ($attempt = 0; $attempt -lt 12; $attempt++) {
+              $raw = gh run list --repo $env:GITHUB_REPOSITORY --workflow $workflow --branch $branch --event workflow_dispatch --json databaseId,headSha --limit 10
+              if ($LASTEXITCODE -ne 0) { throw "Cannot locate dispatched $workflow run." }
+              $runs = @(($raw -join "`n") | ConvertFrom-Json | Where-Object headSha -CEQ $head)
+              if ($runs.Count -eq 1) { $run = $runs[0]; break }
+              if ($runs.Count -gt 1) { throw 'Ambiguous validation runs; refusing to guess.' }
+              Start-Sleep -Seconds 5
+            }
+            if (!$run) { throw "Dispatched $workflow run did not appear." }
+            gh run watch $run.databaseId --repo $env:GITHUB_REPOSITORY --exit-status
+            if ($LASTEXITCODE -ne 0) { throw "$workflow failed or was cancelled; stopping without repair or retries." }
+            "$workflow passed for $head." >> $env:GITHUB_STEP_SUMMARY
+          }

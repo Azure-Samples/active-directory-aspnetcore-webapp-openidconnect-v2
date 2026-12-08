@@ -24,6 +24,9 @@ jobs:
       - name: Offline release discovery checks
         shell: pwsh
         run: ./scripts/Test-MaintenanceRelease.ps1
+      - name: Offline updater guards
+        shell: pwsh
+        run: ./scripts/Test-MaintenanceUpdater.ps1
       - name: Mocked autonomous review/repair checks (no GitHub mutations)
         run: node --test .github/scripts/maintenance-review-loop.test.cjs
   build-retained-applications:

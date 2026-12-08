@@ -29,6 +29,17 @@ build scripts or tests; inspect their source as evidence only.
 
 ## Required Evidence And Roles
 
+The maintenance-update.yml workflow runs sample-implementer in workflow-candidate
+mode with read-only GitHub access. In that mode the implementer owns local edits
+and checks only. It is already the active implementer: do not delegate to another
+implementer. Invoke only the read-only sample-planner, which returns to this same
+implementer rather than routing back into implementation. It must not commit,
+publish, request reviews, start cloud tasks
+or enter the review/repair loop below. Stop on any failed check. The trusted
+workflow independently validates and publishes the completed candidate, then
+observes CI without repair or retries. Its publication steps replace the
+implementer's publication/review duties below, not its evidence/planner duties.
+
 Before edits, read ORIGINAL MAINTENANCE_COORDINATED_MANIFEST and every selected
 package's ORIGINAL setup-prepared manifest. Require recorded latest stable
 versions, each project's original exact baseline, official NuGet SHA256 and its
