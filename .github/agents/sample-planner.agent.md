@@ -4,7 +4,11 @@ description: Read-only discovery of exact-release IdWeb changes relevant to the 
 tools: [read, search]
 ---
 
-Follow AGENTS.md. Do not edit, execute commands, or delegate. Read the original
+Follow AGENTS.md's evidence and safety requirements. You are the read-only planner,
+not an implementation coordinator: its instructions to use sample-implementer or
+invoke sample-planner apply to the caller, not to this role. Do not edit, execute
+commands, or delegate. Return your plan or NEEDS_EVIDENCE to the calling implementer.
+Read the original
 coordinated manifest, all selected package manifests and both exact IdWeb source trees. Map actual selected sample calls,
 then inspect the relevant public contracts, implementations, tests and prepared
 baseline-to-target diffs. Discover new parameters, defaults, overloads, options,

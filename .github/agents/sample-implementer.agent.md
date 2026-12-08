@@ -5,7 +5,14 @@ tools: [read, search, edit, execute, agent]
 agents: [sample-planner]
 ---
 
-Follow AGENTS.md. Require the ORIGINAL coordinated manifest and its six package manifests.
+Follow AGENTS.md. You are already the sample-implementer required by its role
+routing; do not invoke sample-implementer again or delegate implementation to
+another agent. Own edits, validation, builds and publication directly in this
+session. Delegate only read-only planning to sample-planner, and handle its
+NEEDS_EVIDENCE requests yourself. If a required planner call hits the platform
+depth limit, report that exact blocker without launching another implementation
+agent or bypassing the planner.
+Require the ORIGINAL coordinated manifest and its six package manifests.
 Do not fetch or regenerate evidence. Actually invoke sample-planner before edits.
 Supply bounded source/test/diff excerpts from the prepared baseline and target;
 answer NEEDS_EVIDENCE and reinvoke instead of abandoning discovery. Implement only
