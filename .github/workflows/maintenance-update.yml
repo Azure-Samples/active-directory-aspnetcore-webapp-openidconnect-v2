@@ -134,8 +134,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
       actions: write
     steps:
       - uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
@@ -145,10 +144,21 @@ jobs:
         with:
           name: maintenance-candidate
           path: ${{ runner.temp }}/maintenance-candidate
-      - name: Publish once, then explicitly run GitHub CI on the exact candidate
+      - name: Create repository-scoped publisher token
+        id: publisher-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.MAINTENANCE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.MAINTENANCE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Publish once with the installed GitHub App
+        id: publication
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.publisher-token.outputs.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           . ./scripts/Maintenance.Updater.ps1
@@ -187,6 +197,20 @@ jobs:
           $url = gh pr create --repo $env:GITHUB_REPOSITORY --base master --head $branch --title $title --body-file "$directory/body.md"
           if ($LASTEXITCODE -ne 0) { throw 'Cannot create PR; candidate branch was pushed.' }
           "Published $url at $head. No repair cycles or merges." >> $env:GITHUB_STEP_SUMMARY
+          "branch=$branch" >> $env:GITHUB_OUTPUT
+          "head=$head" >> $env:GITHUB_OUTPUT
+          'published=true' >> $env:GITHUB_OUTPUT
+      - name: Explicitly run GitHub CI on the exact published candidate
+        if: steps.publication.outputs.published == 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_BRANCH: ${{ steps.publication.outputs.branch }}
+          CANDIDATE_HEAD: ${{ steps.publication.outputs.head }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $branch = $env:CANDIDATE_BRANCH
+          $head = $env:CANDIDATE_HEAD
           foreach ($workflow in @('dotnet.yml', 'maintenance-validation.yml')) {
             gh workflow run $workflow --repo $env:GITHUB_REPOSITORY --ref $branch
             if ($LASTEXITCODE -ne 0) { throw "Cannot explicitly dispatch $workflow." }

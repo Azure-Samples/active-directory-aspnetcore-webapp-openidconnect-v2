@@ -61,11 +61,27 @@ workflow. No schedule is enabled. It runs only in the upstream
 repository on master. No personal token or cloud-agent task is used.
 
 An organization administrator must enable **Allow use of Copilot CLI billed to
-the organization**, and repository/organization Actions policy must allow Actions
-to create pull requests. The candidate job uses read-only repository access plus
-`copilot-requests: write`; only the separate non-AI publication job has contents,
-pull-request and Actions write permissions. The CLI is installed from the current
+the organization**. The candidate job uses read-only repository access plus
+`copilot-requests: write`. Only the separate non-AI publication job receives a
+GitHub App installation token for branch pushes and PR creation; it does not
+depend on allowing `GITHUB_TOKEN` to create PRs. The CLI is installed from the current
 `@github/copilot` release to support organization-billed token authentication.
+
+Install `id4s-sample-maintenance-automation` on this repository with contents write,
+pull requests write and metadata read permissions. Configure the repository (or
+an organization variable/secret explicitly available to this repository):
+
+- Actions variable `MAINTENANCE_APP_CLIENT_ID`: `Iv23lifsOgAF8deJrFXQ`.
+- Actions secret `MAINTENANCE_APP_PRIVATE_KEY`: the full PEM private-key contents,
+  including the BEGIN/END lines. Never commit or upload the PEM as a repository file.
+
+The pinned `actions/create-github-app-token` action requests only contents and
+pull-request write access, scoped to this repository, and revokes its installation
+token when the job finishes. The private key and token are not passed to the AI
+candidate job or included in its artifact. Missing credentials or an unavailable
+installation fail publication; there is no personal-token or `GITHUB_TOKEN`
+publication fallback. The publisher's `GITHUB_TOKEN` has contents read and Actions
+write permissions only, for checkout and explicit CI dispatch/observation.
 
 Discovery checks all six cataloged package feeds and never downgrades. No newer
 references means no implementation or PR. As a conservative duplicate/conflict
@@ -90,9 +106,12 @@ The separate publication job checks for overlap and unchanged master, applies
 only that candidate, pushes it and opens the PR with the changes already present.
 It does not use the autonomy marker or start the legacy repair controller.
 
-Because `GITHUB_TOKEN` publication suppresses automatic GitHub Actions PR runs,
-the publisher explicitly dispatches `.NET` and `Maintenance validation` against
-the new branch and waits for each exact-head result. It does not rerun or repair
+The publisher retains explicit dispatch of `.NET` and `Maintenance validation`
+against the new branch and waits for each exact-head result, using `GITHUB_TOKEN`
+in a separate step rather than granting the App Actions permissions. App-authenticated
+publication can also trigger normal push/PR workflows; explicit dispatch is retained
+as an independent validation gate and may result in additional runs.
+It does not rerun or repair
 failures, approve anything, or merge. Live Azure tests remain a separate Azure
 Pipelines PR integration; verify that integration and protected-resource access
 for bot-created PRs independently. This workflow does not claim live tests ran.
