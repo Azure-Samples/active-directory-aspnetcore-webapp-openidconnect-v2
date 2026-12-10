@@ -9,7 +9,7 @@ failed jobs or change package versions. A failed check leaves the run failed.
 
 | Checks | Required results |
 | --- | --- |
-| Mocked functional checks across nine sample applications | 29 |
+| Mocked functional checks across nine sample applications | 30 |
 | Synthetic sign-in browser regressions (no lab credentials) | 8 |
 | Live certificate-backed cases across eleven sample projects | 10 |
 
@@ -104,10 +104,9 @@ An incomplete Entra callback alone does not prove a package regression. Stop for
 maintainer investigation; do not silently retry, weaken assertions, change tenant
 policy or dispatch an automatic repair.
 
-This port deliberately does not change application code. In particular, the
-fork's separate AnyOrg `Startup.cs` Graph scope-binding fix is not included.
-The new tests exercise the upstream implementation as it is and may expose
-existing defects; any application fix belongs in a separate reviewed change.
+The AnyOrg API functional checks verify that the Graph client uses the configured
+`DownstreamApi:Scopes`. Only the live Todo create flow exercises the actual
+on-behalf-of token exchange and Graph directory read.
 
 The only PR #833 harness integration is registering the two new test projects in
 the existing support-project catalog and updating its inventory regression check.
