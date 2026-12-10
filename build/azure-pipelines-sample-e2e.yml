@@ -136,7 +136,7 @@ stages:
               pwsh: true
               targetType: inline
               script: |
-                Write-Host 'Built eleven sample projects for ten required live cases and passed 29 functional checks. SQL-dependent scenarios remain NOT RUN.'
+                Write-Host 'Built eleven sample projects for ten required live cases and passed 30 functional checks. SQL-dependent scenarios remain NOT RUN.'
                 if ('${{ parameters.runLiveTests }}' -ne 'True') {
                   Write-Host 'Live sign-in: NOT RUN. Queue with runLiveTests=true after configuring the protected environment and service connection.'
                 }

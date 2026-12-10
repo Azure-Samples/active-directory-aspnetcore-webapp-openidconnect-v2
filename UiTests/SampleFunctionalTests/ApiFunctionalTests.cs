@@ -4,6 +4,11 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Xunit;
+#if FUNCTIONAL_API_ANYORG
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
+using Microsoft.Identity.Web;
+#endif
 
 namespace SampleFunctionalTests;
 
@@ -33,6 +38,15 @@ public class ApiFunctionalTests(SampleApplication application) : IClassFixture<S
         using var response = await client.GetAsync(Route);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+#if FUNCTIONAL_API_ANYORG
+    [Fact]
+    public void GraphOboUsesConfiguredScopesInsteadOfDefaultProfileScope()
+    {
+        var options = application.Services.GetRequiredService<IOptions<GraphServiceClientOptions>>().Value;
+        Assert.Equal(new[] { "User.Read.All" }, options.Scopes);
+    }
+#endif
 
     [Fact]
     public async Task IncorrectScopeIsRejected()

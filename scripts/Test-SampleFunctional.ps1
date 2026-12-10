@@ -10,7 +10,7 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'UiTests\SampleFunctionalTests\SampleFunctionalTests.csproj'
 $cases = @(
     @{ Name = 'API_MYORG'; Project = '4-WebApp-your-API\4-1-MyOrg\TodoListService\TodoListService.csproj'; Count = 5 },
-    @{ Name = 'API_ANYORG'; Project = '4-WebApp-your-API\4-3-AnyOrg\TodoListService\ToDoListService.csproj'; Count = 5 },
+    @{ Name = 'API_ANYORG'; Project = '4-WebApp-your-API\4-3-AnyOrg\TodoListService\ToDoListService.csproj'; Count = 6 },
     @{ Name = 'CLIENT_MYORG'; Project = '4-WebApp-your-API\4-1-MyOrg\Client\TodoListClient.csproj'; Count = 2 },
     @{ Name = 'CLIENT_ANYORG'; Project = '4-WebApp-your-API\4-3-AnyOrg\ToDoListClient\ToDoListClient.csproj'; Count = 2 },
     @{ Name = 'ROLES'; Project = '5-WebApp-AuthZ\5-1-Roles\WebApp-OpenIDConnect-DotNet.csproj'; Count = 3 },
@@ -37,4 +37,4 @@ foreach ($case in $cases) {
         $counters.GetAttribute('failed') -cne '0') { $failed += $case.Name }
 }
 if ($failed.Count) { throw "Functional sample checks failed or returned incomplete results: $($failed -join ', ')." }
-Write-Host 'PASS: 29 mocked functional tests across nine sample projects. This is not live Entra, SQL, external-IdP, ARM/Storage, SPA-browser or OBO validation.'
+Write-Host 'PASS: 30 mocked functional tests across nine sample projects. This is not live Entra, SQL, external-IdP, ARM/Storage, SPA-browser or OBO validation.'
