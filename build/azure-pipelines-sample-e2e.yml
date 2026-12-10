@@ -93,6 +93,27 @@ stages:
               targetPath: '$(Build.ArtifactStagingDirectory)\sample-e2e'
               artifact: sample-e2e
           - task: PowerShell@2
+            displayName: Synthetic sign-in browser regressions (no lab credentials)
+            inputs:
+              pwsh: true
+              targetType: inline
+              script: |
+                $ErrorActionPreference = 'Stop'
+                $tests = '$(Build.ArtifactStagingDirectory)\sample-e2e\tests'
+                & (Join-Path $tests 'playwright.ps1') install chromium
+                if ($LASTEXITCODE -ne 0) { throw 'Regression browser installation failed.' }
+                dotnet test (Join-Path $tests 'SignInSmokeTests.dll') --filter 'Category=BrowserRegression' --logger 'trx;LogFileName=browser-regressions.trx' --results-directory '$(Common.TestResultsDirectory)\sample-browser' -- RunConfiguration.TreatNoTestsAsError=true
+                if ($LASTEXITCODE -ne 0) { throw 'Synthetic sign-in browser regressions failed.' }
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs:
+              testResultsFormat: VSTest
+              testResultsFiles: '$(Common.TestResultsDirectory)\sample-browser\browser-regressions.trx'
+              failTaskOnFailedTests: true
+              failTaskOnMissingResultsFile: true
+              publishRunAttachments: false
+              testRunTitle: 'Synthetic sign-in browser regressions (not live E2E)'
+          - task: PowerShell@2
             displayName: Functional checks with synthetic identities and mocked external network
             inputs:
               pwsh: true

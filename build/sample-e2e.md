@@ -10,6 +10,7 @@ failed jobs or change package versions. A failed check leaves the run failed.
 | Checks | Required results |
 | --- | --- |
 | Mocked functional checks across nine sample applications | 29 |
+| Synthetic sign-in browser regressions (no lab credentials) | 8 |
 | Live certificate-backed cases across eleven sample projects | 10 |
 
 The functional tests use synthetic identities and mocked external HTTP boundaries.
@@ -78,9 +79,23 @@ allowlisted diagnostics and are published without attachments.
 
 ## Validation and failures
 
+Post-password sign-in waits for recognized browser states within one 60-second
+deadline instead of sleeping between page checks. Only the recognized Entra
+"Stay signed in?" prompt may be declined, once; a generic "No" button is never
+enough. The BFF account check waits until the OIDC callback finishes before
+navigating. Consent, additional verification, password rejection and incomplete
+callbacks produce allowlisted diagnostics without page text or tokens. These
+checks do not disable tenant policy, grant consent or retry failed sign-ins.
+
+The `BrowserRegression` tests exercise this handling with synthetic pages and
+intercept every browser request. They need Chromium but no tenant, credentials,
+certificate trust changes or running sample applications. Run them with
+`dotnet test UiTests/SignInSmokeTests/SignInSmokeTests.csproj --filter Category=BrowserRegression`.
+They are separate from the ten required live cases and do not prove live sign-in.
+
 The tests check sample behavior: authentication, HTTP outcomes, authorization and
-returned application data. Runner-only unit tests and exact diagnostic-message
-assertions are not included. Sample builds and functional/live execution belong
+returned application data. Exact diagnostic-message assertions are not included.
+Sample builds and functional/live execution belong
 on the approved disposable hosted agents. Runtime credential-origin protection,
 configuration/result validation and secret-safe diagnostics remain enabled.
 

@@ -19,22 +19,6 @@ public class SampleSignInTests
         uri.Scheme == Uri.UriSchemeHttps && uri.Host == "login.microsoftonline.com" &&
         uri.Port == 443 && uri.UserInfo.Length == 0;
 
-    internal static string DescribeAuthenticationFailure(string visibleText)
-    {
-        var code = Regex.Match(visibleText, @"\bAADSTS[0-9]{5,9}\b");
-        if (code.Success)
-            return $"Authentication failed with {code.Value}; page contents are withheld.";
-        if (visibleText.Contains("More information required", StringComparison.OrdinalIgnoreCase) ||
-            visibleText.Contains("Keep your account secure", StringComparison.OrdinalIgnoreCase) ||
-            visibleText.Contains("Approve sign in request", StringComparison.OrdinalIgnoreCase) ||
-            visibleText.Contains("Verify your identity", StringComparison.OrdinalIgnoreCase))
-            return "Entra requires security-information registration or additional verification; it is not bypassed.";
-        if (visibleText.Contains("password is incorrect", StringComparison.OrdinalIgnoreCase) ||
-            visibleText.Contains("incorrect password", StringComparison.OrdinalIgnoreCase))
-            return "Entra rejected the test-user password; page contents are withheld.";
-        return "Authentication did not complete; check the dedicated user's approved sign-in policy and app configuration.";
-    }
-
     [Theory]
     [Trait("Category", "Live")]
     [InlineData("oidc", "WebApp-OpenIDConnect-DotNet.dll", "oidc", null)]
@@ -112,41 +96,7 @@ public class SampleSignInTests
             await page.Locator("input[type='submit']").ClickAsync();
 
             stage = "waiting for the authenticated callback; consent, MFA and federation prompts are not bypassed";
-            var authenticated = false;
-            for (var attempt = 0; attempt < 60; attempt++)
-            {
-                if (Uri.TryCreate(page.Url, UriKind.Absolute, out var uri) &&
-                    uri.GetLeftPart(UriPartial.Authority) == SampleUrl)
-                {
-                    if (scenario == "bff")
-                    {
-                        await page.GotoAsync(SampleUrl + "/api/auth/account");
-                        using var account = JsonDocument.Parse(await page.Locator("body").InnerTextAsync());
-                        authenticated = account.RootElement.GetProperty("isAuthenticated").GetBoolean();
-                    }
-                    else
-                        authenticated = await page.GetByRole(AriaRole.Link, new() { NameRegex = new(@"^Sign out$", RegexOptions.IgnoreCase) }).IsVisibleAsync();
-                    if (authenticated) break;
-                }
-                if (IsTrustedLoginOrigin(page.Url))
-                {
-                    var no = page.GetByRole(AriaRole.Button, new() { Name = "No", Exact = true });
-                    if (await no.IsVisibleAsync())
-                        await no.ClickAsync();
-                }
-                await Task.Delay(1000);
-            }
-            if (!authenticated)
-            {
-                if (IsTrustedLoginOrigin(page.Url))
-                    throw new XunitException("Entra sign-in page: " +
-                        DescribeAuthenticationFailure(await page.Locator("body").InnerTextAsync()));
-                if (Uri.TryCreate(page.Url, UriKind.Absolute, out var callback) &&
-                    callback.GetLeftPart(UriPartial.Authority) == SampleUrl)
-                    throw new XunitException("Sample callback did not establish the authenticated page: " +
-                        DescribeAuthenticationFailure(await page.Locator("body").InnerTextAsync()));
-                throw new XunitException("Sign-in left the expected Entra/sample origins; external prompts and policy requirements are not bypassed.");
-            }
+            await SignInPage.CompleteAsync(page, bff: scenario == "bff");
             if (scenario == "graph")
             {
                 stage = "checking the real Microsoft Graph profile response";
