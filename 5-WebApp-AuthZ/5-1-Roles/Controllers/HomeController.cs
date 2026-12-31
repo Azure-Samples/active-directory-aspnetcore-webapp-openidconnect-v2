@@ -43,14 +43,20 @@ namespace WebApp_OpenIDConnect_DotNet.Controllers
         [AuthorizeForScopes(ScopeKeySection = "DownstreamApi:Scopes")]
         public async Task<IActionResult> Profile()
         {
-            ViewData["Me"] = await _graphHelper.GetMeAsync();
+            Task<User> meTask = _graphHelper.GetMeAsync();
+            Task<Stream> photoTask = _graphHelper.GetMyPhotoAsync();
 
-            if (ViewData["Me"] == null)
+            await Task.WhenAll(meTask, photoTask);
+
+            User me = await meTask;
+            ViewData["Me"] = me;
+
+            if (me == null)
             {
                 return new EmptyResult();
             }
 
-            var photoStream = await this._graphHelper.GetMyPhotoAsync();
+            var photoStream = await photoTask;
             ViewData["Photo"] = photoStream != null ? Convert.ToBase64String(((MemoryStream)photoStream).ToArray()) : null;
 
             return View();
